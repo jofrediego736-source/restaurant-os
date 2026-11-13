@@ -116,8 +116,13 @@ curl http://localhost:3001/health   # {"status":"ok","database":"up"}
 | POST | `/auth/sign-out` | Cierra la sesión actual |
 | POST | `/auth/sign-out-everywhere` | Cierra todas las sesiones del usuario |
 | GET | `/auth/me` | Usuario actual, sus locales, su rol y permisos en cada uno |
-| GET | `/orgs/:organizationId` | Datos del local, más el rol y los permisos del usuario en él (miembros) |
+| GET | `/orgs/:organizationId` | Datos del local (zona horaria, moneda), más el rol y los permisos del usuario |
+| PATCH | `/orgs/:organizationId` | Cambia nombre, zona horaria o moneda (`organization.manage`) |
 | GET | `/orgs/:organizationId/audit-logs` | Registro de actividad del local, paginado (`audit.view`) |
+| GET | `/orgs/:organizationId/branches` | Sucursales a las que el usuario tiene acceso |
+| POST | `/orgs/:organizationId/branches` | Crea una sucursal (`branches.manage`) |
+| GET | `/orgs/:organizationId/branches/:branchId` | Detalle de una sucursal |
+| PATCH | `/orgs/:organizationId/branches/:branchId` | Edita, pausa/reanuda pedidos o archiva (`branches.manage`) |
 
 **Todas las rutas requieren sesión, salvo las marcadas como públicas** (`@Public()`).
 
@@ -142,8 +147,8 @@ export class AuditController {
 ## Auditoría
 
 Tabla `audit_logs` de solo inserción (`AuditService.record()`, también dentro de transacciones).
-Eventos registrados: `organization.created`, `auth.signed_in`, `auth.signed_out`,
-`auth.signed_out_everywhere`. Nunca guarda contraseñas, hashes, tokens ni secretos.
+Eventos registrados: `organization.created`, `organization.updated`, `branch.created`,
+`branch.updated`, `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`. Nunca guarda contraseñas, hashes, tokens ni secretos.
 
 ## Autenticación
 

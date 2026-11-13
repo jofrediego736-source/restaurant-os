@@ -12,6 +12,8 @@ export const PERMISSIONS = {
   ROLES_MANAGE: 'roles.manage',
   /** Invitar, editar y dar de baja al personal del local. */
   MEMBERS_MANAGE: 'members.manage',
+  /** Crear y editar sucursales, pausar o reanudar sus pedidos y archivarlas. */
+  BRANCHES_MANAGE: 'branches.manage',
   /** Consultar el registro de actividad del local. */
   AUDIT_VIEW: 'audit.view',
 } as const;

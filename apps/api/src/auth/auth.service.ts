@@ -3,6 +3,7 @@ import { PasswordHasher } from '@nestjs/authentication';
 import { effectivePermissions } from '../access-control/permissions.js';
 import { buildDefaultRoles } from '../access-control/role-templates.js';
 import { AuditService } from '../audit/audit.service.js';
+import { DEFAULT_BRANCH_NAME } from '../branches/branches.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SignInInput, SignUpInput } from './auth.schemas.js';
 
@@ -17,7 +18,7 @@ export class AuthService {
   ) {}
 
   /**
-   * Crea el local, sus roles iniciales, el usuario y su membresía como Dueño.
+   * Crea el local, sus roles iniciales, su sucursal Principal, el usuario y su membresía como Dueño.
    * Todo ocurre en una transacción, incluida la auditoría: si algo falla, no queda nada a medias.
    */
   async signUp(input: SignUpInput, ipAddress?: string): Promise<{ userId: string }> {
@@ -49,6 +50,9 @@ export class AuthService {
         await tx.membership.create({
           data: { organizationId: organization.id, userId: user.id, roleId: ownerRole.id },
         });
+        const branch = await tx.branch.create({
+          data: { organizationId: organization.id, name: DEFAULT_BRANCH_NAME },
+        });
         await this.audit.record(
           {
             action: 'organization.created',
@@ -57,6 +61,18 @@ export class AuthService {
             entityType: 'organization',
             entityId: organization.id,
             changes: { after: { name: organization.name, slug: organization.slug } },
+            ipAddress,
+          },
+          tx,
+        );
+        await this.audit.record(
+          {
+            action: 'branch.created',
+            organizationId: organization.id,
+            actorUserId: user.id,
+            entityType: 'branch',
+            entityId: branch.id,
+            changes: { after: { name: branch.name } },
             ipAddress,
           },
           tx,

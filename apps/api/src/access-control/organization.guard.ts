@@ -7,12 +7,12 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { isUuid } from '../common/uuid.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasPermission, type Permission } from './permissions.js';
 import { REQUIRED_PERMISSIONS } from './require-permission.decorator.js';
 import type { TenantRequest } from './tenant.js';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOT_FOUND = 'Local no encontrado';
 
 /**
@@ -37,7 +37,7 @@ export class OrganizationGuard implements CanActivate {
     }
 
     const organizationId = request.params?.organizationId;
-    if (typeof organizationId !== 'string' || !UUID.test(organizationId)) {
+    if (!isUuid(organizationId)) {
       throw new NotFoundException(NOT_FOUND);
     }
 
@@ -45,8 +45,12 @@ export class OrganizationGuard implements CanActivate {
       where: { organizationId_userId: { organizationId, userId: user.id } },
       select: {
         id: true,
-        organization: { select: { id: true, name: true, slug: true, status: true } },
+        allBranches: true,
+        organization: {
+          select: { id: true, name: true, slug: true, status: true, timezone: true, currency: true },
+        },
         role: { select: { id: true, name: true, isSystem: true, permissions: true } },
+        branches: { select: { branchId: true } },
       },
     });
     if (!membership) {
@@ -79,6 +83,8 @@ export class OrganizationGuard implements CanActivate {
       membershipId: membership.id,
       organization: membership.organization,
       role: membership.role,
+      allBranches: membership.allBranches || membership.role.isSystem,
+      branchIds: membership.branches.map((assignment) => assignment.branchId),
     };
     return true;
   }

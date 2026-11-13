@@ -5,8 +5,19 @@ import type { AuthUser } from '../auth/auth.types.js';
 export type Tenant = {
   organizationId: string;
   membershipId: string;
-  organization: { id: string; name: string; slug: string; status: OrganizationStatus };
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+    status: OrganizationStatus;
+    timezone: string;
+    currency: string;
+  };
   role: { id: string; name: string; isSystem: boolean; permissions: string[] };
+  /** true = acceso a todas las sucursales (siempre true para el rol de sistema). */
+  allBranches: boolean;
+  /** Sucursales asignadas, cuando allBranches es false. */
+  branchIds: string[];
 };
 
 /** Petición HTTP con el usuario autenticado y, tras el guard, su local. */

@@ -5,6 +5,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 /** Acciones auditadas. Se agregan aquí a medida que cada módulo registra las suyas. */
 export type AuditAction =
   | 'organization.created'
+  | 'organization.updated'
+  | 'branch.created'
+  | 'branch.updated'
   | 'auth.signed_in'
   | 'auth.signed_out'
   | 'auth.signed_out_everywhere';

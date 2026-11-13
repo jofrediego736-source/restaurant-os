@@ -25,11 +25,16 @@ model Organization {
   /// Identificador legible y único, usado en la URL de su tienda (p. ej. "sushi-tokio").
   slug        String             @unique @db.VarChar(60)
   status      OrganizationStatus @default(ACTIVE)
+  /// Zona horaria IANA para reportes y horarios ("ventas del día"). Las fechas se guardan en UTC.
+  timezone    String             @default("America/Santiago") @db.VarChar(64)
+  /// Código ISO 4217. Los montos se guardan como enteros en la unidad mínima de esta moneda.
+  currency    String             @default("CLP") @db.Char(3)
   createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships Membership[]
   roles       Role[]
   auditLogs   AuditLog[]
+  branches    Branch[]
 
   @@map("organizations")
 }
@@ -79,20 +84,71 @@ model Membership {
   organizationId String       @map("organization_id") @db.Uuid
   userId         String       @map("user_id") @db.Uuid
   roleId         String       @map("role_id") @db.Uuid
+  /// true = acceso a todas las sucursales; false = solo a las asignadas (membership_branches).
+  allBranches    Boolean      @default(true) @map("all_branches")
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   user           User         @relation(fields: [userId], references: [id], onDelete: Restrict)
   /// Llave compuesta: la base de datos impide asignar un rol de otra organización.
   role           Role         @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict)
+  branches       MembershipBranch[]
 
   /// Un usuario tiene un solo rol por organización.
   @@unique([organizationId, userId])
+  /// Necesario para la llave foránea compuesta desde MembershipBranch.
+  @@unique([organizationId, id])
   /// Búsqueda rápida de las organizaciones de un usuario al iniciar sesión.
   @@index([userId])
   /// Búsqueda rápida de los miembros que tienen un rol.
   @@index([organizationId, roleId])
   @@map("memberships")
+}
+
+// ─── Sucursales ─────────────────────────────────────────────────────────────
+
+/// Sucursal (local físico) de una organización.
+model Branch {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  organizationId  String             @map("organization_id") @db.Uuid
+  name            String             @db.VarChar(80)
+  addressLine     String?            @map("address_line") @db.VarChar(200)
+  /// Comuna.
+  commune         String?            @db.VarChar(80)
+  city            String?            @db.VarChar(80)
+  phone           String?            @db.VarChar(20)
+  /// Coordenadas opcionales, para zonas de delivery y GPS en fases posteriores.
+  latitude        Decimal?           @db.Decimal(9, 6)
+  longitude       Decimal?           @db.Decimal(9, 6)
+  /// false = sucursal archivada. No se borra: tendrá pedidos e historial.
+  isActive        Boolean            @default(true) @map("is_active")
+  /// false = recepción de pedidos pausada temporalmente.
+  acceptingOrders Boolean            @default(true) @map("accepting_orders")
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  members         MembershipBranch[]
+
+  /// No puede haber dos sucursales con el mismo nombre en un local.
+  @@unique([organizationId, name])
+  /// Para llaves foráneas compuestas desde tablas por sucursal (pedidos, caja, stock...).
+  @@unique([organizationId, id])
+  @@map("branches")
+}
+
+/// Sucursales asignadas a un miembro con acceso restringido (membership.allBranches = false).
+/// Las llaves compuestas impiden asignar una sucursal de otro local.
+model MembershipBranch {
+  organizationId String     @map("organization_id") @db.Uuid
+  membershipId   String     @map("membership_id") @db.Uuid
+  branchId       String     @map("branch_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  membership     Membership @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Cascade)
+  branch         Branch     @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+
+  @@id([membershipId, branchId])
+  @@index([organizationId, branchId])
+  @@map("membership_branches")
 }
 
 // ─── Auditoría ──────────────────────────────────────────────────────────────
