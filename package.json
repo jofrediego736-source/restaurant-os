@@ -1,0 +1,20 @@
+{
+  "name": "restaurant-os",
+  "private": true,
+  "description": "Plataforma SaaS para la gestión de establecimientos gastronómicos",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:api": "PORT=3001 pnpm --filter api start:dev",
+    "dev:web": "pnpm --filter web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter api test:e2e",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f postgres"
+  },
+  "packageManager": "pnpm@12.18.0+sha512.9d7882d5dc82147ecfc4e062aa34834e0ad0296710a1837a1115ae012127d36b7109e321ac1598a1dd0a65597681b1e99917e12ed0d749eae91187943363beb3"
+}
