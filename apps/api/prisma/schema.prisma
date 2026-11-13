@@ -1,5 +1,6 @@
 // Esquema de datos de Restaurant OS.
 // La URL de conexión se configura en prisma.config.ts (Prisma 7).
+// Convenciones: IDs UUID v7, tablas y columnas en snake_case (@map / @@map), fechas con zona horaria.
 
 generator client {
   provider = "prisma-client"
@@ -8,4 +9,69 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ─── Multi-tenancy ──────────────────────────────────────────────────────────
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED // p. ej. por falta de pago: no puede operar, pero sus datos se conservan
+}
+
+enum MembershipRole {
+  OWNER // dueño: control total, incluida la facturación del SaaS
+  ADMIN // administrador general
+  MANAGER // encargado de sucursal
+  CASHIER // caja / POS
+  WAITER // mesero
+  KITCHEN // cocina (KDS)
+  DELIVERY // repartidor
+}
+
+/// Cliente del SaaS (un restaurante o cadena). Todo dato de negocio pertenecerá a una organización.
+model Organization {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  name        String             @db.VarChar(120)
+  /// Identificador legible y único, usado en la URL de su tienda (p. ej. "sushi-tokio").
+  slug        String             @unique @db.VarChar(60)
+  status      OrganizationStatus @default(ACTIVE)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  memberships Membership[]
+
+  @@map("organizations")
+}
+
+/// Persona del personal que accede al panel. Los clientes de la tienda serán otra entidad.
+model User {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  /// Siempre se guarda normalizado en minúsculas.
+  email        String       @unique @db.VarChar(254)
+  /// Hash de la contraseña. La contraseña en texto plano nunca se almacena.
+  passwordHash String       @map("password_hash")
+  name         String       @db.VarChar(120)
+  isActive     Boolean      @default(true) @map("is_active")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  memberships  Membership[]
+
+  @@map("users")
+}
+
+/// Pertenencia de un usuario a una organización, con su rol en ella.
+model Membership {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  userId         String         @map("user_id") @db.Uuid
+  role           MembershipRole
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  /// Un usuario tiene un solo rol por organización.
+  @@unique([organizationId, userId])
+  /// Búsqueda rápida de las organizaciones de un usuario al iniciar sesión.
+  @@index([userId])
+  @@map("memberships")
 }

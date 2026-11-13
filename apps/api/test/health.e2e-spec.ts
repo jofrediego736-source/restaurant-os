@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { configureApp } from './../src/app.setup.js';
 
 // Requiere PostgreSQL en ejecución (pnpm db:up desde la raíz).
 describe('Health (e2e)', () => {
@@ -14,6 +15,7 @@ describe('Health (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    configureApp(app);
     await app.init();
   });
 
@@ -26,5 +28,11 @@ describe('Health (e2e)', () => {
       .get('/health')
       .expect(200)
       .expect({ status: 'ok', database: 'up' });
+  });
+
+  it('incluye cabeceras de seguridad y no expone la tecnología del servidor', async () => {
+    const res = await request(app.getHttpServer()).get('/health');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
 });
