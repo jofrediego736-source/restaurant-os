@@ -6,5 +6,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // Los archivos comparten la base de datos de desarrollo: se ejecutan uno a la vez.
+    fileParallelism: false,
   },
 });

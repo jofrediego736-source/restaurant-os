@@ -1,0 +1,114 @@
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { PasswordHasher } from '@nestjs/authentication';
+import { ALL_PERMISSIONS, isPermission } from '../access-control/permissions.js';
+import { buildDefaultRoles } from '../access-control/role-templates.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { SignInInput, SignUpInput } from './auth.schemas.js';
+
+const INVALID_CREDENTIALS = 'Credenciales inválidas';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly hasher: PasswordHasher,
+  ) {}
+
+  /**
+   * Crea el local, sus roles iniciales, el usuario y su membresía como Dueño.
+   * Todo ocurre en una transacción: si algo falla, no queda nada a medias.
+   */
+  async signUp(input: SignUpInput): Promise<{ userId: string }> {
+    const [emailTaken, slugTaken] = await Promise.all([
+      this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } }),
+      this.prisma.organization.findUnique({ where: { slug: input.slug }, select: { id: true } }),
+    ]);
+    if (emailTaken) {
+      throw new ConflictException('El email ya está registrado');
+    }
+    if (slugTaken) {
+      throw new ConflictException('El identificador del local ya está en uso');
+    }
+
+    const passwordHash = await this.hasher.hash(input.password);
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const organization = await tx.organization.create({
+          data: { name: input.organizationName, slug: input.slug },
+        });
+        await tx.role.createMany({ data: buildDefaultRoles(organization.id) });
+        const ownerRole = await tx.role.findFirstOrThrow({
+          where: { organizationId: organization.id, isSystem: true },
+        });
+        const user = await tx.user.create({
+          data: { email: input.email, name: input.name, passwordHash },
+        });
+        await tx.membership.create({
+          data: { organizationId: organization.id, userId: user.id, roleId: ownerRole.id },
+        });
+        return { userId: user.id };
+      });
+    } catch (error) {
+      // Dos registros simultáneos con el mismo email o identificador: la base de datos rechaza el segundo.
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('El email o el identificador del local ya están en uso');
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Verifica email y contraseña. Ante cualquier fallo responde el mismo error, y el tiempo
+   * de respuesta es similar exista o no el email (el hasher compara contra un hash ficticio).
+   */
+  async verifyCredentials(input: SignInInput): Promise<string> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: input.email },
+      select: { id: true, passwordHash: true, isActive: true },
+    });
+    const valid = await this.hasher.verify(input.password, user?.passwordHash);
+    if (!user || !valid || !user.isActive) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
+    if (this.hasher.needsRehash(user.passwordHash)) {
+      // Parámetros de hash más fuertes que los guardados: se actualiza aprovechando que tenemos la contraseña.
+      const passwordHash = await this.hasher.hash(input.password);
+      await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+    }
+    return user.id;
+  }
+
+  /** Datos del usuario y de sus locales, con el rol y los permisos efectivos en cada uno. */
+  async me(userId: string) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        memberships: {
+          select: {
+            organization: { select: { id: true, name: true, slug: true, status: true } },
+            role: { select: { id: true, name: true, isSystem: true, permissions: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      organizations: user.memberships.map(({ organization, role }) => ({
+        ...organization,
+        role: { id: role.id, name: role.name, isSystem: role.isSystem },
+        permissions: role.isSystem ? [...ALL_PERMISSIONS] : role.permissions.filter(isPermission),
+      })),
+    };
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+}

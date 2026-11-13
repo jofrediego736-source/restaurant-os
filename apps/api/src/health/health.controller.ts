@@ -1,4 +1,5 @@
 import { Controller, Get, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Public } from '@nestjs/authentication';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export type HealthStatus = {
@@ -13,6 +14,7 @@ export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
   /** 200 si la API y la base de datos responden; 503 si la base de datos no responde. */
+  @Public()
   @Get()
   async check(): Promise<HealthStatus> {
     try {

@@ -92,3 +92,29 @@ model Membership {
   @@index([organizationId, roleId])
   @@map("memberships")
 }
+
+// ─── Autenticación ──────────────────────────────────────────────────────────
+
+/// Sesiones del panel, gestionadas por @nestjs/authentication (src/auth/prisma-session.store.ts).
+/// user_id no tiene llave foránea a propósito: la batería de pruebas de contrato del paquete
+/// usa IDs de usuario ficticios. Si el usuario no existe o está desactivado, la sesión se rechaza.
+model Session {
+  /// SHA-256 (base64url) del token de la cookie. El token nunca se guarda.
+  id           String   @id @db.VarChar(64)
+  userId       String   @map("user_id")
+  createdAt    DateTime @map("created_at") @db.Timestamptz(3)
+  /// Vencimiento absoluto: la actividad nunca lo extiende.
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  /// Última actividad, para el cierre por inactividad.
+  lastActiveAt DateTime @map("last_active_at") @db.Timestamptz(3)
+  /// Estado del segundo factor: 'pending' | 'verified'.
+  mfa          String?  @db.VarChar(16)
+  /// Datos del dispositivo (navegador), para "dónde tengo sesión abierta".
+  metadata     Json?
+
+  /// Listar y cerrar todas las sesiones de un usuario.
+  @@index([userId])
+  /// Limpieza de sesiones vencidas.
+  @@index([expiresAt])
+  @@map("sessions")
+}

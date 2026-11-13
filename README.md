@@ -107,7 +107,28 @@ curl http://localhost:3001/health   # {"status":"ok","database":"up"}
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/health` | `200` si la API y la base de datos responden; `503` si la base de datos no responde |
+| GET | `/health` | Público. `200` si la API y la base de datos responden; `503` si no |
+| POST | `/auth/sign-up` | Público. Registra un local (con sus roles iniciales) y su Dueño, e inicia sesión |
+| POST | `/auth/sign-in` | Público. Inicia sesión con email y contraseña |
+| POST | `/auth/sign-out` | Cierra la sesión actual |
+| POST | `/auth/sign-out-everywhere` | Cierra todas las sesiones del usuario |
+| GET | `/auth/me` | Usuario actual, sus locales, su rol y permisos en cada uno |
+
+**Todas las rutas requieren sesión, salvo las marcadas como públicas** (`@Public()`).
+
+## Autenticación
+
+- Paquete oficial `@nestjs/authentication` (fijado en `0.1.5`: anterior a 1.0, su API puede cambiar).
+- **Sesiones en el servidor** con cookie `__Host-sid` (`HttpOnly`, `Secure`, `SameSite=Lax`); en la
+  base de datos solo se guarda el hash SHA-256 del token (tabla `sessions`).
+- Duración: máximo **7 días**; se cierra tras **12 horas** sin uso.
+- Contraseñas: mínimo 12 caracteres, hash **scrypt** con parámetros OWASP (~128 MB de memoria por cálculo:
+  considerarlo al dimensionar el servidor).
+- Protección CSRF: se rechazan las peticiones que modifican datos enviadas desde otros sitios.
+- Límite de intentos (`@nestjs/throttler`): 100 peticiones/min por IP; inicio de sesión: 30 por IP y
+  5 por cuenta cada 15 minutos (`429 Too Many Requests`). El contador vive en memoria: con varias
+  instancias de la API habrá que usar un almacenamiento compartido.
+- Pendiente (requiere servicio de email): verificación de email y recuperación de contraseña.
 
 ## Scripts de la raíz
 
