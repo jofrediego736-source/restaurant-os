@@ -2,7 +2,9 @@ import { auditDiff } from './audit-diff.js';
 
 describe('auditDiff', () => {
   it('devuelve solo los campos que cambiaron', () => {
-    const before = { name: 'Centro', phone: null, acceptingOrders: true };
+    // Tipo explícito, como el de una sucursal: sin él, TypeScript infiere `phone: null`.
+    type BranchFields = { name: string; phone: string | null; acceptingOrders: boolean };
+    const before: BranchFields = { name: 'Centro', phone: null, acceptingOrders: true };
     const after = { name: 'Centro', phone: '+56 9 1234 5678', acceptingOrders: false };
     expect(auditDiff(before, after, ['name', 'phone', 'acceptingOrders'])).toEqual({
       before: { phone: null, acceptingOrders: true },

@@ -18,6 +18,7 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
+    "platform:admin": "pnpm run build && node dist/cli/platform-admin.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "prisma generate && vitest run",
     "test:watch": "vitest",

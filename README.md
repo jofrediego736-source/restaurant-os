@@ -164,6 +164,30 @@ export class AuditController {
 - Local suspendido: **403** `ORGANIZATION_SUSPENDED`. Falta un permiso: **403** `PERMISSION_DENIED`.
 - Los servicios usan `tenant.organizationId` (verificado), nunca un id enviado por el cliente.
 
+## Plataforma (personal de Restaurant OS)
+
+Rutas `/platform/...` para administrar a los clientes del SaaS. Exigen **sesión con segundo factor
+verificado** y estar registrado en la tabla `platform_admins`; para cualquier otro usuario responden
+`404`, sin revelar que existen. Solo exponen metadatos del local (nunca pedidos, clientes ni ventas).
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/platform/organizations` | Locales; `search` (nombre o identificador), `status`, `limit`, `before` |
+| GET | `/platform/organizations/:id` | Detalle, con cantidad de miembros y sucursales y el contacto de los Dueños |
+| PATCH | `/platform/organizations/:id/status` | `{ status: "SUSPENDED" \| "ACTIVE", reason }`: suspende o reactiva, con motivo obligatorio |
+
+Suspender un local bloquea a todo su personal (`403 ORGANIZATION_SUSPENDED`). Cada cambio queda en
+la auditoría **del propio local**, con el motivo, así que sus Dueños pueden verlo.
+
+El acceso de plataforma **no se puede otorgar por la API**: solo con el comando, desde la raíz,
+con acceso a la base de datos. La persona debe tener cuenta y activar su segundo factor.
+
+```bash
+pnpm --filter api platform:admin list
+pnpm --filter api platform:admin grant persona@ejemplo.cl
+pnpm --filter api platform:admin revoke persona@ejemplo.cl
+```
+
 ## Invitaciones
 
 Un empleado entra con un **enlace de un solo uso** que vence en 7 días: quien invita lo comparte (WhatsApp,
@@ -189,7 +213,8 @@ Un miembro suspendido (`status: SUSPENDED`) pierde el acceso a ese local (403
 Tabla `audit_logs` de solo inserción (`AuditService.record()`, también dentro de transacciones).
 Eventos registrados: `organization.created`, `organization.updated`, `branch.created`,
 `branch.updated`, `role.created`, `role.updated`, `role.deleted`, `member.updated`, `member.invited`,
-`invitation.revoked`, `invitation.accepted`,
+`invitation.revoked`, `invitation.accepted`, `organization.suspended`, `organization.reactivated`,
+`platform.admin_granted`, `platform.admin_revoked`,
 `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`, `auth.mfa_enabled`, `auth.mfa_disabled`,
 `auth.mfa_recovery_codes_regenerated`, `auth.mfa_recovery_code_used`. Nunca guarda contraseñas, hashes, tokens ni secretos.
 

@@ -60,6 +60,7 @@ model User {
   auditLogs           AuditLog[]
   invitationsSent     Invitation[] @relation("InvitedBy")
   invitationsAccepted Invitation[] @relation("AcceptedBy")
+  platformAdmin       PlatformAdmin?
 
   @@map("users")
 }
@@ -277,4 +278,14 @@ model MfaFailure {
 
   @@index([userId, at])
   @@map("mfa_failures")
+}
+
+/// Personal de Restaurant OS con acceso al módulo de plataforma (/platform).
+/// Solo se otorga con el comando `pnpm --filter api platform:admin grant <email>`, nunca por la API.
+model PlatformAdmin {
+  userId    String   @id @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("platform_admins")
 }

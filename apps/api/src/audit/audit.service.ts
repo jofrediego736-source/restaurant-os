@@ -6,6 +6,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 export type AuditAction =
   | 'organization.created'
   | 'organization.updated'
+  | 'organization.suspended'
+  | 'organization.reactivated'
   | 'branch.created'
   | 'branch.updated'
   | 'role.created'
@@ -21,7 +23,9 @@ export type AuditAction =
   | 'auth.mfa_enabled'
   | 'auth.mfa_disabled'
   | 'auth.mfa_recovery_codes_regenerated'
-  | 'auth.mfa_recovery_code_used';
+  | 'auth.mfa_recovery_code_used'
+  | 'platform.admin_granted'
+  | 'platform.admin_revoked';
 
 export type AuditEntry = {
   action: AuditAction;
