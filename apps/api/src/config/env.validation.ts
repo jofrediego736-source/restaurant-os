@@ -6,7 +6,12 @@ export type EnvironmentVariables = {
   NODE_ENV: NodeEnv;
   DATABASE_URL: string;
   PORT: number;
+  /** Llave con que se cifran los secretos TOTP en la base de datos (AES-256-GCM). */
+  MFA_ENCRYPTION_KEY: string;
 };
+
+/** Largo mínimo de MFA_ENCRYPTION_KEY, el que exige @nestjs/authentication para una llave en texto. */
+export const MFA_KEY_MIN_LENGTH = 32;
 
 /**
  * Valida las variables de entorno al arrancar la API.
@@ -33,9 +38,21 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
     errors.push('PORT debe ser un número entero entre 1 y 65535');
   }
 
+  const mfaKey = config.MFA_ENCRYPTION_KEY;
+  if (typeof mfaKey !== 'string' || mfaKey.trim() === '') {
+    errors.push('MFA_ENCRYPTION_KEY es obligatoria');
+  } else if (mfaKey.length < MFA_KEY_MIN_LENGTH) {
+    errors.push(`MFA_ENCRYPTION_KEY debe tener al menos ${MFA_KEY_MIN_LENGTH} caracteres`);
+  }
+
   if (errors.length > 0) {
     throw new Error(`Variables de entorno inválidas:\n- ${errors.join('\n- ')}`);
   }
 
-  return { NODE_ENV: nodeEnv as NodeEnv, DATABASE_URL: databaseUrl as string, PORT: port };
+  return {
+    NODE_ENV: nodeEnv as NodeEnv,
+    DATABASE_URL: databaseUrl as string,
+    PORT: port,
+    MFA_ENCRYPTION_KEY: mfaKey as string,
+  };
 }

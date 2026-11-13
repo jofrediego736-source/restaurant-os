@@ -17,7 +17,11 @@ export type AuditAction =
   | 'invitation.accepted'
   | 'auth.signed_in'
   | 'auth.signed_out'
-  | 'auth.signed_out_everywhere';
+  | 'auth.signed_out_everywhere'
+  | 'auth.mfa_enabled'
+  | 'auth.mfa_disabled'
+  | 'auth.mfa_recovery_codes_regenerated'
+  | 'auth.mfa_recovery_code_used';
 
 export type AuditEntry = {
   action: AuditAction;

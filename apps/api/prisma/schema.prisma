@@ -242,3 +242,39 @@ model Session {
   @@index([expiresAt])
   @@map("sessions")
 }
+
+/// Autenticador TOTP de cada usuario (src/auth/prisma-mfa.store.ts). Sin llave foránea a users,
+/// por la misma razón que sessions: la batería de contrato usa IDs de usuario ficticios.
+model MfaAuthenticator {
+  userId        String   @id @map("user_id")
+  /// Secreto cifrado con AES-256-GCM (MFA_ENCRYPTION_KEY). Nunca en texto plano.
+  secret        String
+  /// false hasta que el usuario demuestra que su app genera códigos válidos.
+  confirmed     Boolean
+  /// Secreto de reemplazo (también cifrado), activo solo al confirmarlo.
+  pendingSecret String?  @map("pending_secret")
+  /// Último paso de 30 s aceptado: impide reutilizar un código.
+  lastUsedStep  Int?     @map("last_used_step")
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("mfa_authenticators")
+}
+
+/// Códigos de recuperación: solo su hash. Cada uno sirve una vez.
+model MfaRecoveryCode {
+  userId String @map("user_id")
+  hash   String
+
+  @@id([userId, hash])
+  @@map("mfa_recovery_codes")
+}
+
+/// Intentos fallidos de segundo factor, para el bloqueo temporal.
+model MfaFailure {
+  id     String   @id @default(uuid(7)) @db.Uuid
+  userId String   @map("user_id")
+  at     DateTime @db.Timestamptz(3)
+
+  @@index([userId, at])
+  @@map("mfa_failures")
+}

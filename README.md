@@ -83,6 +83,7 @@ Todos los comandos se ejecutan desde la raíz del proyecto (`restaurant-os/`).
 # 1. Variables de entorno
 cp .env.example .env        # luego edita .env y cambia POSTGRES_PASSWORD
                             # (genera una con: openssl rand -hex 24)
+                            # y MFA_ENCRYPTION_KEY (genera una con: openssl rand -base64 48)
 
 # 2. Dependencias (también genera el cliente de Prisma)
 pnpm install
@@ -112,10 +113,16 @@ curl http://localhost:3001/health   # {"status":"ok","database":"up"}
 |---|---|---|
 | GET | `/health` | Público. `200` si la API y la base de datos responden; `503` si no |
 | POST | `/auth/sign-up` | Público. Registra un local (con sus roles iniciales) y su Dueño, e inicia sesión |
-| POST | `/auth/sign-in` | Público. Inicia sesión con email y contraseña |
+| POST | `/auth/sign-in` | Público. Inicia sesión con email y contraseña. Con segundo factor activo responde solo `{ "mfaRequired": true }` |
 | POST | `/auth/sign-out` | Cierra la sesión actual |
 | POST | `/auth/sign-out-everywhere` | Cierra todas las sesiones del usuario |
 | GET | `/auth/me` | Usuario actual, sus locales, su rol y permisos en cada uno |
+| GET | `/auth/mfa` | Estado del segundo factor y códigos de recuperación restantes |
+| POST | `/auth/mfa/enroll` | Inicia la activación: devuelve el enlace `otpauth://` para el QR (`409` si ya está activo) |
+| POST | `/auth/mfa/confirm` | Activa con un primer código `{ code }`; devuelve 10 códigos de recuperación (se muestran una vez) |
+| POST | `/auth/mfa/verify` | Público. Completa un inicio de sesión pendiente con `{ code }` o `{ recoveryCode }` |
+| POST | `/auth/mfa/recovery-codes` | Reemplaza los códigos de recuperación (exige sesión verificada con segundo factor) |
+| DELETE | `/auth/mfa` | Desactiva el segundo factor (exige sesión verificada con segundo factor) |
 | GET | `/orgs/:organizationId` | Datos del local (zona horaria, moneda), más el rol y los permisos del usuario |
 | PATCH | `/orgs/:organizationId` | Cambia nombre, zona horaria o moneda (`organization.manage`) |
 | GET | `/orgs/:organizationId/audit-logs` | Registro de actividad del local, paginado (`audit.view`) |
@@ -183,7 +190,8 @@ Tabla `audit_logs` de solo inserción (`AuditService.record()`, también dentro 
 Eventos registrados: `organization.created`, `organization.updated`, `branch.created`,
 `branch.updated`, `role.created`, `role.updated`, `role.deleted`, `member.updated`, `member.invited`,
 `invitation.revoked`, `invitation.accepted`,
-`auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`. Nunca guarda contraseñas, hashes, tokens ni secretos.
+`auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`, `auth.mfa_enabled`, `auth.mfa_disabled`,
+`auth.mfa_recovery_codes_regenerated`, `auth.mfa_recovery_code_used`. Nunca guarda contraseñas, hashes, tokens ni secretos.
 
 ## Autenticación
 
@@ -197,6 +205,15 @@ Eventos registrados: `organization.created`, `organization.updated`, `branch.cre
 - Límite de intentos (`@nestjs/throttler`): 100 peticiones/min por IP; inicio de sesión: 30 por IP y
   5 por cuenta cada 15 minutos (`429 Too Many Requests`). El contador vive en memoria: con varias
   instancias de la API habrá que usar un almacenamiento compartido.
+- **Segundo factor TOTP** (opcional por usuario; app autenticadora como Google Authenticator):
+  - Con el segundo factor activo, la contraseña deja la sesión *pendiente*: no sirve para nada salvo
+    `POST /auth/mfa/verify`, y expira a los 10 minutos.
+  - El secreto se guarda cifrado (AES-256-GCM) con `MFA_ENCRYPTION_KEY`. **Si esa llave se pierde o
+    cambia, los segundos factores activos dejan de funcionar**: respáldala como cualquier secreto.
+  - Cada código sirve una sola vez; tras 5 códigos erróneos en 15 minutos se rechaza todo código hasta
+    que pasen. 10 códigos de recuperación de un solo uso (solo se guarda su hash).
+  - Tablas `mfa_authenticators`, `mfa_recovery_codes`, `mfa_failures`; el almacenamiento pasa la
+    batería oficial de pruebas de contrato del paquete.
 - Pendiente (requiere servicio de email): verificación de email y recuperación de contraseña.
 
 ## Scripts de la raíz

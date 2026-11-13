@@ -1,4 +1,20 @@
-import { ConflictException, ForbiddenException, GoneException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  GoneException,
+  UnauthorizedException,
+} from '@nestjs/common';
+
+/** 400 con un código estable que el frontend puede interpretar. */
+export function badRequest(code: string, message: string): BadRequestException {
+  return new BadRequestException({ statusCode: 400, code, message });
+}
+
+/** 401 con un código estable que el frontend puede interpretar. */
+export function unauthorized(code: string, message: string): UnauthorizedException {
+  return new UnauthorizedException({ statusCode: 401, code, message });
+}
 
 /** 403 con un código estable que el frontend puede interpretar. */
 export function forbidden(code: string, message: string): ForbiddenException {

@@ -27,7 +27,11 @@ export class AuthController {
     return this.auth.me(userId);
   }
 
-  /** Inicia sesión con email y contraseña. */
+  /**
+   * Inicia sesión con email y contraseña. Si el usuario activó el segundo factor, la sesión
+   * queda pendiente y la respuesta es solo `{ mfaRequired: true }`: los datos de la cuenta
+   * se entregan en POST /auth/mfa/verify, después del código.
+   */
   @Public()
   @Post('sign-in')
   @HttpCode(HttpStatus.OK)
@@ -37,7 +41,10 @@ export class AuthController {
   })
   async signIn(@Body({ schema: signInSchema }) body: SignInInput, @Ip() ip: string) {
     const userId = await this.auth.verifyCredentials(body);
-    await this.signInService.signIn(userId, { method: 'password' });
+    const { session } = await this.signInService.signIn(userId, { method: 'password' });
+    if (session.mfa === 'pending') {
+      return { mfaRequired: true };
+    }
     await this.audit.record({ action: 'auth.signed_in', actorUserId: userId, ipAddress: ip });
     return this.auth.me(userId);
   }

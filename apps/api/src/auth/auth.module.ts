@@ -1,11 +1,15 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ConfigService } from '@nestjs/config';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from '../audit/audit.module.js';
+import type { EnvironmentVariables } from '../config/env.validation.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { MfaController } from './mfa.controller.js';
+import { PrismaMfaStore } from './prisma-mfa.store.js';
 import { PrismaSessionStore } from './prisma-session.store.js';
 import { SessionAuthProvider } from './session-auth.provider.js';
 import './auth.types.js';
@@ -22,14 +26,23 @@ function bodyEmail(context: ExecutionContext): string | undefined {
 @Module({
   imports: [
     AuditModule,
-    AuthenticationModule.forRoot({
-      session: {
-        absoluteTtl: '7d',
-        idleTtl: '12h',
-        metadata: (request) => ({
-          userAgent: String(request.headers['user-agent'] ?? '').slice(0, 255),
-        }),
-      },
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
+        session: {
+          absoluteTtl: '7d',
+          idleTtl: '12h',
+          metadata: (request) => ({
+            userAgent: String(request.headers['user-agent'] ?? '').slice(0, 255),
+          }),
+        },
+        // Segundo factor TOTP: secretos cifrados, 5 intentos fallidos por 15 minutos,
+        // y 10 minutos para ingresar el código tras la contraseña.
+        mfa: {
+          encryption: { keys: [config.get('MFA_ENCRYPTION_KEY', { infer: true })] },
+          issuer: 'Restaurant OS',
+        },
+      }),
     }),
     ThrottlerModule.forRoot({
       // Agrupa los clientes IPv6 por su prefijo /64 (una misma conexión suele tener muchas direcciones).
@@ -48,10 +61,11 @@ function bodyEmail(context: ExecutionContext): string | undefined {
       ],
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, MfaController],
   providers: [
     AuthService,
     PrismaSessionStore,
+    PrismaMfaStore,
     SessionAuthProvider,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
