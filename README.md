@@ -56,7 +56,9 @@ sistema controla quién puede editar cada cosa mediante permisos.
   uno corresponde a una funcionalidad que la API hace cumplir. El catálogo crece con cada funcionalidad.
 - **Roles**: cada local los crea, edita y elimina, y decide qué permisos tiene cada uno.
 - **Roles iniciales** (`role-templates.ts`): Dueño, Administrador, Encargado, Cajero, Mesero,
-  Cocina y Repartidor. El local puede modificarlos.
+  Cocina, Repartidor y Contabilidad. Son solo un punto de partida: el local puede modificarlos.
+  Administrador y Encargado parten con `catalog.manage`. Las plantillas se aplican al crear un
+  local; los locales ya existentes conservan sus roles y su Dueño asigna los permisos nuevos.
 - **Dueño** es un rol de sistema: tiene todos los permisos (incluidos los futuros) y no se puede
   editar ni eliminar, para que un local nunca quede sin administrador.
 
@@ -164,6 +166,39 @@ export class AuditController {
 - Local suspendido: **403** `ORGANIZATION_SUSPENDED`. Falta un permiso: **403** `PERMISSION_DENIED`.
 - Los servicios usan `tenant.organizationId` (verificado), nunca un id enviado por el cliente.
 
+## Catálogo
+
+Cada local arma su propio catálogo; nada viene fijo. Todo su personal lo consulta y editarlo exige
+el permiso `catalog.manage`. Rutas bajo `/orgs/:organizationId/catalog`:
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET, POST | `/categories` | Categorías en el orden del menú (incluidas las archivadas) / crear al final |
+| PUT | `/categories/order` | `{ ids }`: nuevo orden, con la lista completa de categorías |
+| GET, PATCH, DELETE | `/categories/:categoryId` | Ver / editar o archivar (`isActive: false`) / borrar si está vacía |
+| PUT | `/categories/:categoryId/products/order` | `{ ids }`: orden de los productos de la categoría |
+| GET, POST | `/products` | Productos (filtro `?categoryId=`) / crear al final de su categoría |
+| GET, PATCH, DELETE | `/products/:productId` | Detalle con sus opciones / editar, mover de categoría o archivar / borrar |
+| PUT | `/products/:productId/modifier-groups` | `{ groupIds }`: grupos de opciones del producto, en orden |
+| GET, POST | `/modifier-groups` | Grupos con sus opciones / crear (`minSelect`, `maxSelect`) |
+| GET, PATCH, DELETE | `/modifier-groups/:groupId` | Ver / editar / borrar (solo si ningún producto lo usa) |
+| POST | `/modifier-groups/:groupId/options` | Agregar una opción (`priceDelta`: cuánto suma) |
+| PUT | `/modifier-groups/:groupId/options/order` | `{ ids }`: orden de las opciones |
+| PATCH, DELETE | `/modifier-groups/:groupId/options/:optionId` | Editar o archivar / borrar la opción |
+
+- **Precios**: enteros en la unidad mínima de la moneda del local (CLP: `4990` = $4.990), con IVA
+  incluido. El desglose del IVA para la boleta se calculará en la fase de ventas y debe validarse
+  con un contador antes de vender.
+- **Tamaños, agregados, salsas**: todos son grupos de opciones. Un tamaño es un grupo con
+  `minSelect = maxSelect = 1`; "hasta 3 agregados" es `minSelect = 0, maxSelect = 3`.
+- **Archivar antes que borrar**: categorías, productos y opciones se archivan con `isActive: false`.
+  Borrar queda para lo que nunca se usó (cuando existan pedidos, la base de datos lo impedirá).
+- Los nombres no se repiten (sin distinguir mayúsculas) dentro de su ámbito: categorías en el
+  local, productos en su categoría y opciones en su grupo. El SKU es opcional y único en el local.
+- Reordenar exige la lista completa de elementos actuales (`400 REORDER_MISMATCH` si no coincide),
+  para que dos personas editando a la vez no mezclen posiciones sin saberlo.
+- Pendiente (tarea 10b): precio por sucursal y productos u opciones agotados por sucursal.
+
 ## Plataforma (personal de Restaurant OS)
 
 Rutas `/platform/...` para administrar a los clientes del SaaS. Exigen **sesión con segundo factor
@@ -213,7 +248,9 @@ Un miembro suspendido (`status: SUSPENDED`) pierde el acceso a ese local (403
 Tabla `audit_logs` de solo inserción (`AuditService.record()`, también dentro de transacciones).
 Eventos registrados: `organization.created`, `organization.updated`, `branch.created`,
 `branch.updated`, `role.created`, `role.updated`, `role.deleted`, `member.updated`, `member.invited`,
-`invitation.revoked`, `invitation.accepted`, `organization.suspended`, `organization.reactivated`,
+`invitation.revoked`, `invitation.accepted`, `category.*`, `categories.reordered`, `product.*`,
+`products.reordered`, `modifier_group.*`, `modifier_option.*`, `modifier_options.reordered`,
+`organization.suspended`, `organization.reactivated`,
 `platform.admin_granted`, `platform.admin_revoked`,
 `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`, `auth.mfa_enabled`, `auth.mfa_disabled`,
 `auth.mfa_recovery_codes_regenerated`, `auth.mfa_recovery_code_used`. Nunca guarda contraseñas, hashes, tokens ni secretos.

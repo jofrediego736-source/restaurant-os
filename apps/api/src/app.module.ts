@@ -6,6 +6,7 @@ import { AppService } from './app.service.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BranchesModule } from './branches/branches.module.js';
+import { CatalogModule } from './catalog/catalog.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
 import { InvitationsModule } from './invitations/invitations.module.js';
@@ -30,6 +31,7 @@ import { RolesModule } from './roles/roles.module.js';
     AuditModule,
     OrganizationsModule,
     BranchesModule,
+    CatalogModule,
     RolesModule,
     MembersModule,
     InvitationsModule,

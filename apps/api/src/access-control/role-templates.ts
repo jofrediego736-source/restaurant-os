@@ -10,8 +10,9 @@ export type RoleTemplate = {
 /**
  * Roles con los que parte cada local al registrarse. Después, el local puede editarlos,
  * eliminarlos o crear otros (excepto el rol de sistema "Dueño").
- * Los roles operativos no tienen permisos todavía: se asignarán a medida que existan
- * las funcionalidades correspondientes (pedidos, caja, cocina, delivery…).
+ * Los permisos de los roles operativos crecen a medida que existen las funcionalidades
+ * correspondientes (pedidos, caja, cocina, delivery…). Son solo un punto de partida:
+ * cada local los cambia como quiera.
  */
 export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
   {
@@ -29,10 +30,16 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
       PERMISSIONS.MEMBERS_MANAGE,
       PERMISSIONS.BRANCHES_MANAGE,
       PERMISSIONS.AUDIT_VIEW,
+      PERMISSIONS.CATALOG_MANAGE,
     ],
     isSystem: false,
   },
-  { name: 'Encargado', description: 'Encargado de sucursal.', permissions: [], isSystem: false },
+  {
+    name: 'Encargado',
+    description: 'Encargado de sucursal.',
+    permissions: [PERMISSIONS.CATALOG_MANAGE],
+    isSystem: false,
+  },
   { name: 'Cajero', description: 'Caja y punto de venta.', permissions: [], isSystem: false },
   { name: 'Mesero', description: 'Atención de mesas.', permissions: [], isSystem: false },
   { name: 'Cocina', description: 'Preparación de pedidos.', permissions: [], isSystem: false },

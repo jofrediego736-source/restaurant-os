@@ -16,6 +16,8 @@ export const PERMISSIONS = {
   BRANCHES_MANAGE: 'branches.manage',
   /** Consultar el registro de actividad del local. */
   AUDIT_VIEW: 'audit.view',
+  /** Crear y editar categorías, productos, grupos de opciones y precios. */
+  CATALOG_MANAGE: 'catalog.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -27,6 +29,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'members.manage': 'Gestionar el personal: roles, sucursales y suspensiones',
   'branches.manage': 'Crear y editar sucursales, y pausar sus pedidos',
   'audit.view': 'Consultar el registro de actividad',
+  'catalog.manage': 'Editar el catálogo: categorías, productos, opciones y precios',
 };
 
 export const ALL_PERMISSIONS: readonly Permission[] = Object.values(PERMISSIONS);

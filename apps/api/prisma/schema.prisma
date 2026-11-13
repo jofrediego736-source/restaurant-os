@@ -41,6 +41,9 @@ model Organization {
   auditLogs   AuditLog[]
   branches    Branch[]
   invitations Invitation[]
+  categories     Category[]
+  products       Product[]
+  modifierGroups ModifierGroup[]
 
   @@map("organizations")
 }
@@ -288,4 +291,111 @@ model PlatformAdmin {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("platform_admins")
+}
+
+// ─── Catálogo ───────────────────────────────────────────────────────────────
+// Todo lo crea y edita cada local (permiso catalog.manage). Los precios son enteros en la
+// unidad mínima de la moneda del local (CLP: pesos) y, en Chile, incluyen IVA.
+
+/// Categoría del catálogo ("Rolls", "Bebidas").
+model Category {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String       @db.VarChar(80)
+  description    String?      @db.VarChar(500)
+  /// Posición en el menú (menor primero).
+  sortOrder      Int          @default(0) @map("sort_order")
+  /// false = archivada: no se ofrece, pero se conserva.
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  products       Product[]
+
+  @@unique([organizationId, name])
+  /// Para la llave foránea compuesta desde Product.
+  @@unique([organizationId, id])
+  @@map("categories")
+}
+
+/// Producto del catálogo ("Roll Acevichado").
+model Product {
+  id             String                 @id @default(uuid(7)) @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  categoryId     String                 @map("category_id") @db.Uuid
+  name           String                 @db.VarChar(120)
+  description    String?                @db.VarChar(1000)
+  /// Precio base, entero en la unidad mínima de la moneda (CLP: 4990 = $4.990), IVA incluido.
+  price          Int
+  /// Código interno opcional, único en el local.
+  sku            String?                @db.VarChar(64)
+  sortOrder      Int                    @default(0) @map("sort_order")
+  isActive       Boolean                @default(true) @map("is_active")
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// Llave compuesta: solo categorías del mismo local.
+  category       Category               @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
+  modifierGroups ProductModifierGroup[]
+
+  /// No se repite el nombre dentro de una categoría.
+  @@unique([organizationId, categoryId, name])
+  @@unique([organizationId, sku])
+  @@unique([organizationId, id])
+  @@map("products")
+}
+
+/// Grupo de opciones reutilizable ("Tamaño", "Agregados"). Los tamaños se modelan así:
+/// un grupo obligatorio de una sola elección (minSelect = maxSelect = 1).
+model ModifierGroup {
+  id             String                 @id @default(uuid(7)) @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  name           String                 @db.VarChar(80)
+  /// Opciones mínimas a elegir: 0 = opcional.
+  minSelect      Int                    @default(0) @map("min_select")
+  /// Opciones máximas a elegir.
+  maxSelect      Int                    @default(1) @map("max_select")
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  options        ModifierOption[]
+  products       ProductModifierGroup[]
+
+  @@unique([organizationId, id])
+  @@map("modifier_groups")
+}
+
+/// Opción de un grupo ("Grande", "Extra queso").
+model ModifierOption {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  groupId        String        @map("group_id") @db.Uuid
+  name           String        @db.VarChar(80)
+  /// Cuánto suma al precio del producto (0 = sin costo).
+  priceDelta     Int           @default(0) @map("price_delta")
+  sortOrder      Int           @default(0) @map("sort_order")
+  isActive       Boolean       @default(true) @map("is_active")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Borrar el grupo borra sus opciones.
+  group          ModifierGroup @relation(fields: [organizationId, groupId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, groupId, name])
+  @@unique([organizationId, id])
+  @@map("modifier_options")
+}
+
+/// Grupos de opciones que ofrece cada producto, en orden.
+model ProductModifierGroup {
+  organizationId String        @map("organization_id") @db.Uuid
+  productId      String        @map("product_id") @db.Uuid
+  groupId        String        @map("group_id") @db.Uuid
+  sortOrder      Int           @default(0) @map("sort_order")
+  /// Borrar el producto quita sus enlaces; un grupo enlazado no se puede borrar.
+  product        Product       @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+  group          ModifierGroup @relation(fields: [organizationId, groupId], references: [organizationId, id], onDelete: Restrict)
+
+  @@id([productId, groupId])
+  @@index([organizationId, groupId])
+  @@map("product_modifier_groups")
 }
