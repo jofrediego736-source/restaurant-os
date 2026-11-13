@@ -12,6 +12,9 @@ export type AuditAction =
   | 'role.updated'
   | 'role.deleted'
   | 'member.updated'
+  | 'member.invited'
+  | 'invitation.revoked'
+  | 'invitation.accepted'
   | 'auth.signed_in'
   | 'auth.signed_out'
   | 'auth.signed_out_everywhere';

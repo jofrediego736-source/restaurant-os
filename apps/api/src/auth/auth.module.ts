@@ -55,5 +55,6 @@ function bodyEmail(context: ExecutionContext): string | undefined {
     SessionAuthProvider,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
+  exports: [AuthService],
 })
 export class AuthModule {}

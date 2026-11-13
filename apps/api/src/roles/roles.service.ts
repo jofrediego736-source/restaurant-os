@@ -117,6 +117,14 @@ export class RolesService {
       if (members > 0) {
         throw conflict('ROLE_IN_USE', 'El rol está asignado a miembros del local: reasígnalos antes de eliminarlo');
       }
+      const pendingInvitations = await tx.invitation.count({
+        where: { roleId: role.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+      if (pendingInvitations > 0) {
+        throw conflict('ROLE_IN_USE', 'El rol tiene invitaciones pendientes: revócalas antes de eliminarlo');
+      }
+      // Las invitaciones ya cerradas (aceptadas, revocadas o vencidas) se van con el rol; su historia queda en la auditoría.
+      await tx.invitation.deleteMany({ where: { roleId: role.id } });
       await tx.role.delete({ where: { id: role.id } });
       await this.audit.record(
         {

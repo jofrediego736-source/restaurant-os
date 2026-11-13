@@ -131,6 +131,11 @@ curl http://localhost:3001/health   # {"status":"ok","database":"up"}
 | GET | `/orgs/:organizationId/members` | Personal del local (`members.manage`) |
 | GET | `/orgs/:organizationId/members/:membershipId` | Detalle de un miembro (`members.manage`) |
 | PATCH | `/orgs/:organizationId/members/:membershipId` | Cambia rol, sucursales o estado (`members.manage`) |
+| POST | `/orgs/:organizationId/invitations` | Invita por email con un rol; devuelve el enlace una sola vez (`members.manage`) |
+| GET | `/orgs/:organizationId/invitations` | Invitaciones pendientes (`members.manage`) |
+| DELETE | `/orgs/:organizationId/invitations/:invitationId` | Revoca una invitación (`members.manage`) |
+| GET | `/invitations/:token` | Público. Datos de la invitación para la persona invitada |
+| POST | `/invitations/:token/accept` | Público. Acepta: cuenta nueva (nombre y contraseña) o cuenta existente con sesión |
 
 **Todas las rutas requieren sesión, salvo las marcadas como públicas** (`@Public()`).
 
@@ -152,6 +157,13 @@ export class AuditController {
 - Local suspendido: **403** `ORGANIZATION_SUSPENDED`. Falta un permiso: **403** `PERMISSION_DENIED`.
 - Los servicios usan `tenant.organizationId` (verificado), nunca un id enviado por el cliente.
 
+## Invitaciones
+
+Un empleado entra con un **enlace de un solo uso** que vence en 7 días: quien invita lo comparte (WhatsApp,
+en persona; por email cuando exista ese servicio) y la persona elige **su propia** contraseña. En la base de
+datos solo se guarda el hash SHA-256 del token. Un enlace vencido, revocado, usado o inexistente responde
+siempre `410 INVITATION_INVALID`. Si el email ya tiene cuenta, hay que haber iniciado sesión con ella.
+
 ## Reglas anti-escalada de privilegios
 
 1. Nadie puede otorgar permisos que no tiene (al crear o editar roles).
@@ -169,7 +181,8 @@ Un miembro suspendido (`status: SUSPENDED`) pierde el acceso a ese local (403
 
 Tabla `audit_logs` de solo inserción (`AuditService.record()`, también dentro de transacciones).
 Eventos registrados: `organization.created`, `organization.updated`, `branch.created`,
-`branch.updated`, `role.created`, `role.updated`, `role.deleted`, `member.updated`,
+`branch.updated`, `role.created`, `role.updated`, `role.deleted`, `member.updated`, `member.invited`,
+`invitation.revoked`, `invitation.accepted`,
 `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`. Nunca guarda contraseñas, hashes, tokens ni secretos.
 
 ## Autenticación

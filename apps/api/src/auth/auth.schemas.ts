@@ -8,12 +8,12 @@ const email = z
   .pipe(z.email({ error: 'El email no es válido' }).max(254, { error: 'El email es demasiado largo' }));
 
 /** Longitud antes que complejidad (NIST). El máximo evita saturar el servidor con contraseñas enormes. */
-const newPassword = z
+export const newPassword = z
   .string({ error: 'La contraseña es obligatoria' })
   .min(12, { error: 'La contraseña debe tener al menos 12 caracteres' })
   .max(128, { error: 'La contraseña no puede superar los 128 caracteres' });
 
-const personName = z
+export const personName = z
   .string({ error: 'El nombre es obligatorio' })
   .trim()
   .min(1, { error: 'El nombre es obligatorio' })
