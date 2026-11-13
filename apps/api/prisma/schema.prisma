@@ -29,6 +29,7 @@ model Organization {
   updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships Membership[]
   roles       Role[]
+  auditLogs   AuditLog[]
 
   @@map("organizations")
 }
@@ -45,6 +46,7 @@ model User {
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships  Membership[]
+  auditLogs    AuditLog[]
 
   @@map("users")
 }
@@ -91,6 +93,33 @@ model Membership {
   /// Búsqueda rápida de los miembros que tienen un rol.
   @@index([organizationId, roleId])
   @@map("memberships")
+}
+
+// ─── Auditoría ──────────────────────────────────────────────────────────────
+
+/// Registro de actividad de solo inserción: quién hizo qué, cuándo y sobre qué.
+/// La aplicación solo inserta (src/audit/audit.service.ts); nunca edita ni borra.
+model AuditLog {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  /// null = evento que no pertenece a un local (p. ej. inicio de sesión).
+  organizationId String?       @map("organization_id") @db.Uuid
+  /// null = acción del sistema. Si el usuario se elimina (derecho de supresión), queda en null.
+  actorUserId    String?       @map("actor_user_id") @db.Uuid
+  /// Acción en formato "dominio.verbo", p. ej. "organization.created".
+  action         String        @db.VarChar(100)
+  entityType     String?       @map("entity_type") @db.VarChar(60)
+  entityId       String?       @map("entity_id") @db.VarChar(64)
+  /// { before, after }. Nunca contraseñas, hashes ni tokens.
+  changes        Json?
+  ipAddress      String?       @map("ip_address") @db.VarChar(45)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actor          User?         @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  /// Actividad de un local, de la más reciente a la más antigua (los UUID v7 se ordenan por fecha).
+  @@index([organizationId, id])
+  @@index([actorUserId])
+  @@map("audit_logs")
 }
 
 // ─── Autenticación ──────────────────────────────────────────────────────────

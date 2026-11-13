@@ -1,4 +1,4 @@
-import { ALL_PERMISSIONS, PERMISSIONS, hasPermission, isPermission } from './permissions.js';
+import { ALL_PERMISSIONS, PERMISSIONS, effectivePermissions, hasPermission, isPermission } from './permissions.js';
 import { DEFAULT_ROLE_TEMPLATES, buildDefaultRoles } from './role-templates.js';
 
 describe('Catálogo de permisos', () => {
@@ -24,6 +24,18 @@ describe('hasPermission', () => {
     const role = { isSystem: false, permissions: [PERMISSIONS.MEMBERS_MANAGE] };
     expect(hasPermission(role, PERMISSIONS.MEMBERS_MANAGE)).toBe(true);
     expect(hasPermission(role, PERMISSIONS.ROLES_MANAGE)).toBe(false);
+  });
+});
+
+describe('effectivePermissions', () => {
+  it('el rol de sistema recibe todo el catálogo', () => {
+    expect(effectivePermissions({ isSystem: true, permissions: [] })).toEqual([...ALL_PERMISSIONS]);
+  });
+
+  it('descarta permisos guardados que ya no existen en el catálogo', () => {
+    expect(effectivePermissions({ isSystem: false, permissions: ['audit.view', 'permiso.retirado'] })).toEqual([
+      'audit.view',
+    ]);
   });
 });
 

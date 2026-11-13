@@ -1,7 +1,8 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
-import { ALL_PERMISSIONS, isPermission } from '../access-control/permissions.js';
+import { effectivePermissions } from '../access-control/permissions.js';
 import { buildDefaultRoles } from '../access-control/role-templates.js';
+import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SignInInput, SignUpInput } from './auth.schemas.js';
 
@@ -12,13 +13,14 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly hasher: PasswordHasher,
+    private readonly audit: AuditService,
   ) {}
 
   /**
    * Crea el local, sus roles iniciales, el usuario y su membresía como Dueño.
-   * Todo ocurre en una transacción: si algo falla, no queda nada a medias.
+   * Todo ocurre en una transacción, incluida la auditoría: si algo falla, no queda nada a medias.
    */
-  async signUp(input: SignUpInput): Promise<{ userId: string }> {
+  async signUp(input: SignUpInput, ipAddress?: string): Promise<{ userId: string }> {
     const [emailTaken, slugTaken] = await Promise.all([
       this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } }),
       this.prisma.organization.findUnique({ where: { slug: input.slug }, select: { id: true } }),
@@ -47,6 +49,18 @@ export class AuthService {
         await tx.membership.create({
           data: { organizationId: organization.id, userId: user.id, roleId: ownerRole.id },
         });
+        await this.audit.record(
+          {
+            action: 'organization.created',
+            organizationId: organization.id,
+            actorUserId: user.id,
+            entityType: 'organization',
+            entityId: organization.id,
+            changes: { after: { name: organization.name, slug: organization.slug } },
+            ipAddress,
+          },
+          tx,
+        );
         return { userId: user.id };
       });
     } catch (error) {
@@ -103,7 +117,7 @@ export class AuthService {
       organizations: user.memberships.map(({ organization, role }) => ({
         ...organization,
         role: { id: role.id, name: role.name, isSystem: role.isSystem },
-        permissions: role.isSystem ? [...ALL_PERMISSIONS] : role.permissions.filter(isPermission),
+        permissions: effectivePermissions(role),
       })),
     };
   }

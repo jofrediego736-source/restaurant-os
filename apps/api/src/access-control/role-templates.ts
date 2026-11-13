@@ -23,7 +23,12 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
   {
     name: 'Administrador',
     description: 'Administra la configuración del local, su personal y sus roles.',
-    permissions: [PERMISSIONS.ORGANIZATION_MANAGE, PERMISSIONS.ROLES_MANAGE, PERMISSIONS.MEMBERS_MANAGE],
+    permissions: [
+      PERMISSIONS.ORGANIZATION_MANAGE,
+      PERMISSIONS.ROLES_MANAGE,
+      PERMISSIONS.MEMBERS_MANAGE,
+      PERMISSIONS.AUDIT_VIEW,
+    ],
     isSystem: false,
   },
   { name: 'Encargado', description: 'Encargado de sucursal.', permissions: [], isSystem: false },

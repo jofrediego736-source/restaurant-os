@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AuditModule } from '../audit/audit.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { PrismaSessionStore } from './prisma-session.store.js';
@@ -20,6 +21,7 @@ function bodyEmail(context: ExecutionContext): string | undefined {
 
 @Module({
   imports: [
+    AuditModule,
     AuthenticationModule.forRoot({
       session: {
         absoluteTtl: '7d',

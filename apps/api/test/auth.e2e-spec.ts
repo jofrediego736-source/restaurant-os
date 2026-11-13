@@ -79,6 +79,9 @@ describe('Autenticación (e2e)', () => {
     });
     const orgIds = orgs.map((o) => o.id);
     await prisma.session.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.auditLog.deleteMany({
+      where: { OR: [{ organizationId: { in: orgIds } }, { actorUserId: { in: userIds } }] },
+    });
     await prisma.membership.deleteMany({
       where: { OR: [{ userId: { in: userIds } }, { organizationId: { in: orgIds } }] },
     });

@@ -12,6 +12,8 @@ export const PERMISSIONS = {
   ROLES_MANAGE: 'roles.manage',
   /** Invitar, editar y dar de baja al personal del local. */
   MEMBERS_MANAGE: 'members.manage',
+  /** Consultar el registro de actividad del local. */
+  AUDIT_VIEW: 'audit.view',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -31,4 +33,9 @@ export type RolePermissions = {
 /** Un rol de sistema (Dueño) tiene siempre todos los permisos, incluidos los que se agreguen después. */
 export function hasPermission(role: RolePermissions, permission: Permission): boolean {
   return role.isSystem || role.permissions.includes(permission);
+}
+
+/** Permisos que un rol tiene realmente: todos para el rol de sistema; para el resto, solo los del catálogo. */
+export function effectivePermissions(role: RolePermissions): Permission[] {
+  return role.isSystem ? [...ALL_PERMISSIONS] : role.permissions.filter(isPermission);
 }

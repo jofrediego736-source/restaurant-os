@@ -1,0 +1,86 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+/** Acciones auditadas. Se agregan aquí a medida que cada módulo registra las suyas. */
+export type AuditAction =
+  | 'organization.created'
+  | 'auth.signed_in'
+  | 'auth.signed_out'
+  | 'auth.signed_out_everywhere';
+
+export type AuditEntry = {
+  action: AuditAction;
+  organizationId?: string | null;
+  actorUserId?: string | null;
+  entityType?: string;
+  entityId?: string;
+  changes?: { before?: Record<string, unknown>; after?: Record<string, unknown> };
+  ipAddress?: string | null;
+};
+
+/** Claves que nunca se guardan en la auditoría, en cualquier nivel del objeto. */
+const SENSITIVE_KEY = /password|hash|token|secret/i;
+
+/** Copia del objeto sin las claves sensibles (contraseñas, hashes, tokens, secretos). */
+export function redact(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(redact);
+  }
+  if (typeof value === 'object' && value !== null && !(value instanceof Date)) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !SENSITIVE_KEY.test(key))
+        .map(([key, nested]) => [key, redact(nested)]),
+    );
+  }
+  return value;
+}
+
+@Injectable()
+export class AuditService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Registra un evento. Dentro de una transacción, pasar su cliente (`tx`):
+   * si la transacción se revierte, el registro también.
+   */
+  async record(entry: AuditEntry, tx?: Prisma.TransactionClient): Promise<void> {
+    const client = tx ?? this.prisma;
+    await client.auditLog.create({
+      data: {
+        action: entry.action,
+        organizationId: entry.organizationId ?? null,
+        actorUserId: entry.actorUserId ?? null,
+        entityType: entry.entityType ?? null,
+        entityId: entry.entityId ?? null,
+        ipAddress: entry.ipAddress?.slice(0, 45) ?? null,
+        ...(entry.changes && { changes: redact(entry.changes) as Prisma.InputJsonObject }),
+      },
+    });
+  }
+
+  /** Actividad de un local, de la más reciente a la más antigua, paginada por cursor (`before` = id). */
+  async list(organizationId: string, { limit, before }: { limit: number; before?: string }) {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { organizationId, ...(before && { id: { lt: before } }) },
+      orderBy: { id: 'desc' },
+      take: limit + 1,
+      select: {
+        id: true,
+        action: true,
+        entityType: true,
+        entityId: true,
+        changes: true,
+        ipAddress: true,
+        createdAt: true,
+        actor: { select: { id: true, name: true } },
+      },
+    });
+    const items = rows.slice(0, limit);
+    return {
+      items,
+      nextCursor: rows.length > limit ? items.at(-1)?.id ?? null : null,
+    };
+  }
+}

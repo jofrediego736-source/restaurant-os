@@ -116,8 +116,34 @@ curl http://localhost:3001/health   # {"status":"ok","database":"up"}
 | POST | `/auth/sign-out` | Cierra la sesión actual |
 | POST | `/auth/sign-out-everywhere` | Cierra todas las sesiones del usuario |
 | GET | `/auth/me` | Usuario actual, sus locales, su rol y permisos en cada uno |
+| GET | `/orgs/:organizationId` | Datos del local, más el rol y los permisos del usuario en él (miembros) |
+| GET | `/orgs/:organizationId/audit-logs` | Registro de actividad del local, paginado (`audit.view`) |
 
 **Todas las rutas requieren sesión, salvo las marcadas como públicas** (`@Public()`).
+
+## Rutas de un local (multi-tenant)
+
+Las rutas de negocio viven bajo `/orgs/:organizationId/...` y se protegen con `OrganizationGuard`:
+
+```ts
+@Controller('orgs/:organizationId/audit-logs')
+@UseGuards(OrganizationGuard)
+export class AuditController {
+  @Get()
+  @RequirePermission('audit.view')
+  list(@CurrentTenant() tenant: Tenant) { … }
+}
+```
+
+- No miembro o local inexistente: **404** (no revela qué locales existen).
+- Local suspendido: **403** `ORGANIZATION_SUSPENDED`. Falta un permiso: **403** `PERMISSION_DENIED`.
+- Los servicios usan `tenant.organizationId` (verificado), nunca un id enviado por el cliente.
+
+## Auditoría
+
+Tabla `audit_logs` de solo inserción (`AuditService.record()`, también dentro de transacciones).
+Eventos registrados: `organization.created`, `auth.signed_in`, `auth.signed_out`,
+`auth.signed_out_everywhere`. Nunca guarda contraseñas, hashes, tokens ni secretos.
 
 ## Autenticación
 

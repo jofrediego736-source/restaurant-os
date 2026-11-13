@@ -1,6 +1,7 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Ip, Post } from '@nestjs/common';
 import { CurrentUser, Public, SignInService } from '@nestjs/authentication';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import { AuditService } from '../audit/audit.service.js';
 import { signInSchema, signUpSchema, type SignInInput, type SignUpInput } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
 import type { AuthUser } from './auth.types.js';
@@ -12,6 +13,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly signInService: SignInService,
+    private readonly audit: AuditService,
   ) {}
 
   /** Registra un local nuevo con su Dueño e inicia sesión. */
@@ -19,8 +21,8 @@ export class AuthController {
   @Post('sign-up')
   @SkipThrottle({ account: true })
   @Throttle({ default: { limit: 10, ttl: FIFTEEN_MINUTES } })
-  async signUp(@Body({ schema: signUpSchema }) body: SignUpInput) {
-    const { userId } = await this.auth.signUp(body);
+  async signUp(@Body({ schema: signUpSchema }) body: SignUpInput, @Ip() ip: string) {
+    const { userId } = await this.auth.signUp(body, ip);
     await this.signInService.signIn(userId, { method: 'password' });
     return this.auth.me(userId);
   }
@@ -33,24 +35,27 @@ export class AuthController {
     default: { limit: 30, ttl: FIFTEEN_MINUTES },
     account: { limit: 5, ttl: FIFTEEN_MINUTES },
   })
-  async signIn(@Body({ schema: signInSchema }) body: SignInInput) {
+  async signIn(@Body({ schema: signInSchema }) body: SignInInput, @Ip() ip: string) {
     const userId = await this.auth.verifyCredentials(body);
     await this.signInService.signIn(userId, { method: 'password' });
+    await this.audit.record({ action: 'auth.signed_in', actorUserId: userId, ipAddress: ip });
     return this.auth.me(userId);
   }
 
   /** Cierra la sesión de este navegador. */
   @Post('sign-out')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async signOut(): Promise<void> {
+  async signOut(@CurrentUser() user: AuthUser, @Ip() ip: string): Promise<void> {
     await this.signInService.signOut();
+    await this.audit.record({ action: 'auth.signed_out', actorUserId: user.id, ipAddress: ip });
   }
 
   /** Cierra todas las sesiones del usuario, en todos sus dispositivos. */
   @Post('sign-out-everywhere')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async signOutEverywhere(@CurrentUser() user: AuthUser): Promise<void> {
+  async signOutEverywhere(@CurrentUser() user: AuthUser, @Ip() ip: string): Promise<void> {
     await this.signInService.signOutEverywhere(user.id);
+    await this.audit.record({ action: 'auth.signed_out_everywhere', actorUserId: user.id, ipAddress: ip });
   }
 
   /** Usuario actual y sus locales. */
