@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Test, TestingModule } from '@nestjs/testing';
+import { DEFAULT_ROLE_TEMPLATES, buildDefaultRoles } from './../src/access-control/role-templates.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
@@ -19,9 +20,9 @@ describe('Modelo multi-tenant (e2e)', () => {
   });
 
   afterAll(async () => {
-    await prisma.membership.deleteMany({
-      where: { OR: [{ organizationId: { in: created.orgIds } }, { userId: { in: created.userIds } }] },
-    });
+    const byOrg = { organizationId: { in: created.orgIds } };
+    await prisma.membership.deleteMany({ where: { OR: [byOrg, { userId: { in: created.userIds } }] } });
+    await prisma.role.deleteMany({ where: byOrg });
     await prisma.organization.deleteMany({ where: { id: { in: created.orgIds } } });
     await prisma.user.deleteMany({ where: { id: { in: created.userIds } } });
     await moduleRef.close();
@@ -41,28 +42,80 @@ describe('Modelo multi-tenant (e2e)', () => {
     return user;
   }
 
-  it('crea organización, usuario y membresía con valores por defecto', async () => {
+  function createRole(organizationId: string, name: string) {
+    return prisma.role.create({ data: { organizationId, name, permissions: [] } });
+  }
+
+  it('crea organización, rol, usuario y membresía con valores por defecto', async () => {
     const org = await createOrg(`org-${suffix}`);
+    const role = await createRole(org.id, 'Sushiman');
     const user = await createUser(`user-${suffix}@test.local`);
     const membership = await prisma.membership.create({
-      data: { organizationId: org.id, userId: user.id, role: 'OWNER' },
+      data: { organizationId: org.id, userId: user.id, roleId: role.id },
     });
 
     expect(org.status).toBe('ACTIVE');
     expect(user.isActive).toBe(true);
-    expect(membership.role).toBe('OWNER');
+    expect(role.isSystem).toBe(false);
+    expect(membership.roleId).toBe(role.id);
     expect(org.id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('crea los roles iniciales de un local con un único rol de sistema', async () => {
+    const org = await createOrg(`defaults-${suffix}`);
+    await prisma.role.createMany({ data: buildDefaultRoles(org.id) });
+
+    const roles = await prisma.role.findMany({ where: { organizationId: org.id } });
+    expect(roles).toHaveLength(DEFAULT_ROLE_TEMPLATES.length);
+    expect(roles.filter((r) => r.isSystem).map((r) => r.name)).toEqual(['Dueño']);
   });
 
   it('un usuario puede pertenecer a varias organizaciones con distinto rol', async () => {
     const orgA = await createOrg(`multi-a-${suffix}`);
     const orgB = await createOrg(`multi-b-${suffix}`);
+    const roleA = await createRole(orgA.id, 'Barista');
+    const roleB = await createRole(orgB.id, 'Pizzero');
     const user = await createUser(`multi-${suffix}@test.local`);
-    await prisma.membership.create({ data: { organizationId: orgA.id, userId: user.id, role: 'ADMIN' } });
-    await prisma.membership.create({ data: { organizationId: orgB.id, userId: user.id, role: 'CASHIER' } });
+    await prisma.membership.create({ data: { organizationId: orgA.id, userId: user.id, roleId: roleA.id } });
+    await prisma.membership.create({ data: { organizationId: orgB.id, userId: user.id, roleId: roleB.id } });
 
-    const memberships = await prisma.membership.findMany({ where: { userId: user.id } });
-    expect(memberships.map((m) => m.role).sort()).toEqual(['ADMIN', 'CASHIER']);
+    const memberships = await prisma.membership.findMany({
+      where: { userId: user.id },
+      include: { role: true },
+    });
+    expect(memberships.map((m) => m.role.name).sort((a, b) => a.localeCompare(b))).toEqual([
+      'Barista',
+      'Pizzero',
+    ]);
+  });
+
+  it('no permite asignar a un usuario un rol de otra organización', async () => {
+    const orgA = await createOrg(`isolation-a-${suffix}`);
+    const orgB = await createOrg(`isolation-b-${suffix}`);
+    const roleOfB = await createRole(orgB.id, 'Rol de B');
+    const user = await createUser(`isolation-${suffix}@test.local`);
+
+    await expect(
+      prisma.membership.create({ data: { organizationId: orgA.id, userId: user.id, roleId: roleOfB.id } }),
+    ).rejects.toMatchObject({ code: 'P2003' });
+  });
+
+  it('no permite dos roles con el mismo nombre en un local, pero sí en locales distintos', async () => {
+    const orgA = await createOrg(`role-name-a-${suffix}`);
+    const orgB = await createOrg(`role-name-b-${suffix}`);
+    await createRole(orgA.id, 'Cajero');
+
+    await expect(createRole(orgA.id, 'Cajero')).rejects.toMatchObject({ code: 'P2002' });
+    await expect(createRole(orgB.id, 'Cajero')).resolves.toMatchObject({ name: 'Cajero' });
+  });
+
+  it('no permite eliminar un rol asignado a algún miembro', async () => {
+    const org = await createOrg(`role-in-use-${suffix}`);
+    const role = await createRole(org.id, 'En uso');
+    const user = await createUser(`role-in-use-${suffix}@test.local`);
+    await prisma.membership.create({ data: { organizationId: org.id, userId: user.id, roleId: role.id } });
+
+    await expect(prisma.role.delete({ where: { id: role.id } })).rejects.toMatchObject({ code: 'P2003' });
   });
 
   it('no permite dos usuarios con el mismo email', async () => {
@@ -77,17 +130,18 @@ describe('Modelo multi-tenant (e2e)', () => {
 
   it('no permite repetir la membresía de un usuario en la misma organización', async () => {
     const org = await createOrg(`dup-member-${suffix}`);
+    const roleA = await createRole(org.id, 'Mesero');
+    const roleB = await createRole(org.id, 'Cocina');
     const user = await createUser(`dup-member-${suffix}@test.local`);
-    await prisma.membership.create({ data: { organizationId: org.id, userId: user.id, role: 'WAITER' } });
+    await prisma.membership.create({ data: { organizationId: org.id, userId: user.id, roleId: roleA.id } });
     await expect(
-      prisma.membership.create({ data: { organizationId: org.id, userId: user.id, role: 'KITCHEN' } }),
+      prisma.membership.create({ data: { organizationId: org.id, userId: user.id, roleId: roleB.id } }),
     ).rejects.toMatchObject({ code: 'P2002' });
   });
 
-  it('no permite borrar una organización que tiene membresías (onDelete: Restrict)', async () => {
+  it('no permite borrar una organización que tiene datos asociados (onDelete: Restrict)', async () => {
     const org = await createOrg(`restrict-${suffix}`);
-    const user = await createUser(`restrict-${suffix}@test.local`);
-    await prisma.membership.create({ data: { organizationId: org.id, userId: user.id, role: 'MANAGER' } });
+    await createRole(org.id, 'Encargado');
     await expect(prisma.organization.delete({ where: { id: org.id } })).rejects.toMatchObject({
       code: 'P2003',
     });

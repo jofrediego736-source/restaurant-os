@@ -18,16 +18,6 @@ enum OrganizationStatus {
   SUSPENDED // p. ej. por falta de pago: no puede operar, pero sus datos se conservan
 }
 
-enum MembershipRole {
-  OWNER // dueño: control total, incluida la facturación del SaaS
-  ADMIN // administrador general
-  MANAGER // encargado de sucursal
-  CASHIER // caja / POS
-  WAITER // mesero
-  KITCHEN // cocina (KDS)
-  DELIVERY // repartidor
-}
-
 /// Cliente del SaaS (un restaurante o cadena). Todo dato de negocio pertenecerá a una organización.
 model Organization {
   id          String             @id @default(uuid(7)) @db.Uuid
@@ -38,6 +28,7 @@ model Organization {
   createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships Membership[]
+  roles       Role[]
 
   @@map("organizations")
 }
@@ -58,20 +49,46 @@ model User {
   @@map("users")
 }
 
+/// Rol definido por cada organización (editable por quien tenga el permiso roles.manage).
+/// Los permisos son claves del catálogo definido en src/access-control/permissions.ts.
+model Role {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String       @db.VarChar(60)
+  description    String?      @db.VarChar(255)
+  permissions    String[]
+  /// Rol de sistema (Dueño): tiene todos los permisos y no se puede editar ni eliminar.
+  isSystem       Boolean      @default(false) @map("is_system")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  memberships    Membership[]
+
+  /// No puede haber dos roles con el mismo nombre en un local.
+  @@unique([organizationId, name])
+  /// Necesario para la llave foránea compuesta desde Membership.
+  @@unique([organizationId, id])
+  @@map("roles")
+}
+
 /// Pertenencia de un usuario a una organización, con su rol en ella.
 model Membership {
-  id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @map("organization_id") @db.Uuid
-  userId         String         @map("user_id") @db.Uuid
-  role           MembershipRole
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user           User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  roleId         String       @map("role_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// Llave compuesta: la base de datos impide asignar un rol de otra organización.
+  role           Role         @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict)
 
   /// Un usuario tiene un solo rol por organización.
   @@unique([organizationId, userId])
   /// Búsqueda rápida de las organizaciones de un usuario al iniciar sesión.
   @@index([userId])
+  /// Búsqueda rápida de los miembros que tienen un rol.
+  @@index([organizationId, roleId])
   @@map("memberships")
 }

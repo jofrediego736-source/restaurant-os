@@ -4,7 +4,7 @@ Plataforma SaaS para administrar establecimientos gastronómicos (restaurantes, 
 hamburgueserías, pizzerías, cafeterías): panel administrativo, tienda web, pedidos,
 cocina (KDS), delivery, POS, inventario, finanzas, clientes, promociones y multi-sucursal.
 
-> Estado: **Fase 1 – Núcleo SaaS**. Modelo multi-tenant inicial (organizaciones, usuarios, membresías).
+> Estado: **Fase 1 – Núcleo SaaS**. Modelo multi-tenant con roles y permisos editables por cada local.
 
 ## Stack
 
@@ -31,16 +31,34 @@ restaurant-os/
 ## Modelo de datos
 
 ```
-Organization 1 ──── N Membership N ──── 1 User
-                      (role)
+Organization 1 ──── N Role
+     1                 1
+     │                 │
+     N                 N
+  Membership N ──── 1 User
 ```
 
 - **Organization**: cliente del SaaS (restaurante o cadena). Estado `ACTIVE` / `SUSPENDED`.
 - **User**: personal que accede al panel. Un usuario puede pertenecer a varias organizaciones.
-- **Membership**: rol del usuario en una organización: `OWNER`, `ADMIN`, `MANAGER`, `CASHIER`,
-  `WAITER`, `KITCHEN`, `DELIVERY`.
+- **Role**: roles **definidos y editables por cada local** (p. ej. "Sushiman", "Barista").
+  Cada rol tiene una lista de permisos del catálogo del sistema.
+- **Membership**: usuario + organización + rol. Una llave foránea compuesta
+  `(organization_id, role_id)` impide, a nivel de base de datos, asignar un rol de otro local.
 - IDs UUID v7, tablas en `snake_case`, fechas `timestamptz`, borrados restringidos (`onDelete: Restrict`).
 - Esquema: `apps/api/prisma/schema.prisma` · Migraciones: `apps/api/prisma/migrations/`.
+
+## Roles y permisos
+
+**Principio: nada del negocio queda fijo en el código.** Cada local configura su operación y el
+sistema controla quién puede editar cada cosa mediante permisos.
+
+- **Permisos**: definidos en el código (`apps/api/src/access-control/permissions.ts`), porque cada
+  uno corresponde a una funcionalidad que la API hace cumplir. El catálogo crece con cada funcionalidad.
+- **Roles**: cada local los crea, edita y elimina, y decide qué permisos tiene cada uno.
+- **Roles iniciales** (`role-templates.ts`): Dueño, Administrador, Encargado, Cajero, Mesero,
+  Cocina y Repartidor. El local puede modificarlos.
+- **Dueño** es un rol de sistema: tiene todos los permisos (incluidos los futuros) y no se puede
+  editar ni eliminar, para que un local nunca quede sin administrador.
 
 ## Decisiones de arquitectura
 
@@ -102,6 +120,10 @@ curl http://localhost:3001/health   # {"status":"ok","database":"up"}
 | `pnpm test` | Ejecuta las pruebas disponibles |
 | `pnpm test:e2e` | Pruebas end-to-end de la API (**requiere `pnpm db:up` y `pnpm db:migrate`**) |
 | `pnpm --filter api prisma:generate` | Regenera el cliente de Prisma tras cambiar `schema.prisma` |
+
+> `build`, `test` y `test:e2e` de la API regeneran el cliente de Prisma automáticamente.
+> En Prisma 7, `prisma migrate dev` **no** lo regenera: si cambias el esquema y usas `pnpm dev:api`,
+> ejecuta antes `pnpm --filter api prisma:generate`.
 | `pnpm db:up` / `db:down` | Inicia / detiene PostgreSQL |
 | `pnpm db:logs` | Muestra los logs de PostgreSQL |
 | `pnpm db:migrate` | Crea/aplica migraciones en desarrollo (`prisma migrate dev`) |

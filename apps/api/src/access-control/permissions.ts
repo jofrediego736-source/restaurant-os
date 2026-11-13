@@ -1,0 +1,34 @@
+/**
+ * Catálogo de permisos del sistema.
+ *
+ * Cada permiso corresponde a una funcionalidad que la API hace cumplir. Los locales no pueden
+ * crear permisos nuevos, pero sí deciden qué roles tienen cada uno. El catálogo crece a medida
+ * que se implementan funcionalidades: no se agregan permisos de funcionalidades inexistentes.
+ */
+export const PERMISSIONS = {
+  /** Editar la configuración del local (datos del negocio, apariencia, horarios…). */
+  ORGANIZATION_MANAGE: 'organization.manage',
+  /** Crear, editar y eliminar roles del local. */
+  ROLES_MANAGE: 'roles.manage',
+  /** Invitar, editar y dar de baja al personal del local. */
+  MEMBERS_MANAGE: 'members.manage',
+} as const;
+
+export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
+
+export const ALL_PERMISSIONS: readonly Permission[] = Object.values(PERMISSIONS);
+
+export function isPermission(value: string): value is Permission {
+  return (ALL_PERMISSIONS as readonly string[]).includes(value);
+}
+
+/** Datos mínimos de un rol necesarios para evaluar permisos. */
+export type RolePermissions = {
+  isSystem: boolean;
+  permissions: readonly string[];
+};
+
+/** Un rol de sistema (Dueño) tiene siempre todos los permisos, incluidos los que se agreguen después. */
+export function hasPermission(role: RolePermissions, permission: Permission): boolean {
+  return role.isSystem || role.permissions.includes(permission);
+}
