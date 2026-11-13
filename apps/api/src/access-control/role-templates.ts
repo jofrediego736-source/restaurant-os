@@ -37,6 +37,7 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
   { name: 'Mesero', description: 'Atención de mesas.', permissions: [], isSystem: false },
   { name: 'Cocina', description: 'Preparación de pedidos.', permissions: [], isSystem: false },
   { name: 'Repartidor', description: 'Entrega de pedidos a domicilio.', permissions: [], isSystem: false },
+  { name: 'Contabilidad', description: 'Reportes, finanzas y cierres de caja.', permissions: [], isSystem: false },
 ];
 
 /** Datos listos para `prisma.role.createMany` al crear un local. */

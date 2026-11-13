@@ -123,6 +123,14 @@ curl http://localhost:3001/health   # {"status":"ok","database":"up"}
 | POST | `/orgs/:organizationId/branches` | Crea una sucursal (`branches.manage`) |
 | GET | `/orgs/:organizationId/branches/:branchId` | Detalle de una sucursal |
 | PATCH | `/orgs/:organizationId/branches/:branchId` | Edita, pausa/reanuda pedidos o archiva (`branches.manage`) |
+| GET | `/orgs/:organizationId/permissions` | Catálogo de permisos con su descripción |
+| GET | `/orgs/:organizationId/roles` | Roles del local y cuántos miembros tiene cada uno |
+| POST | `/orgs/:organizationId/roles` | Crea un rol (`roles.manage`) |
+| PATCH | `/orgs/:organizationId/roles/:roleId` | Edita un rol, excepto el Dueño (`roles.manage`) |
+| DELETE | `/orgs/:organizationId/roles/:roleId` | Elimina un rol sin miembros (`roles.manage`) |
+| GET | `/orgs/:organizationId/members` | Personal del local (`members.manage`) |
+| GET | `/orgs/:organizationId/members/:membershipId` | Detalle de un miembro (`members.manage`) |
+| PATCH | `/orgs/:organizationId/members/:membershipId` | Cambia rol, sucursales o estado (`members.manage`) |
 
 **Todas las rutas requieren sesión, salvo las marcadas como públicas** (`@Public()`).
 
@@ -144,11 +152,25 @@ export class AuditController {
 - Local suspendido: **403** `ORGANIZATION_SUSPENDED`. Falta un permiso: **403** `PERMISSION_DENIED`.
 - Los servicios usan `tenant.organizationId` (verificado), nunca un id enviado por el cliente.
 
+## Reglas anti-escalada de privilegios
+
+1. Nadie puede otorgar permisos que no tiene (al crear o editar roles).
+2. Nadie puede asignar un rol con más permisos que el propio; solo un Dueño asigna el rol Dueño.
+3. Nadie puede modificar a un miembro o un rol con más permisos que los propios.
+4. Nadie puede cambiar su propio rol, sucursales ni estado.
+5. El local siempre conserva al menos un Dueño activo. Los cambios de personal de un local se
+   serializan con un bloqueo de PostgreSQL (`pg_advisory_xact_lock`), y el rol de quien hace el
+   cambio se relee dentro de la transacción.
+
+Un miembro suspendido (`status: SUSPENDED`) pierde el acceso a ese local (403
+`MEMBERSHIP_SUSPENDED`), pero conserva el de otros locales donde esté activo.
+
 ## Auditoría
 
 Tabla `audit_logs` de solo inserción (`AuditService.record()`, también dentro de transacciones).
 Eventos registrados: `organization.created`, `organization.updated`, `branch.created`,
-`branch.updated`, `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`. Nunca guarda contraseñas, hashes, tokens ni secretos.
+`branch.updated`, `role.created`, `role.updated`, `role.deleted`, `member.updated`,
+`auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`. Nunca guarda contraseñas, hashes, tokens ni secretos.
 
 ## Autenticación
 
@@ -192,6 +214,14 @@ instalación, migraciones, build, lint, pruebas unitarias y pruebas e2e contra P
 
 El análisis de la Fase 1 (arquitectura, base de datos, roadmap y decisiones aprobadas) está en el
 documento "Restaurant OS — Análisis profesional (Fase 1)".
+
+## Notas técnicas conocidas
+
+- **Advertencia `DeprecationWarning: Calling client.query() when the client is already executing a query`
+  en las pruebas.** Proviene de Prisma 7.10.1, no de nuestro código: su intérprete de consultas resuelve las
+  relaciones de una consulta (nodo `join`) con `Promise.all`, y dentro de una transacción todas usan la misma
+  conexión de `pg`. Hoy `pg` las encola y el resultado es correcto. `pg@9` lo convertirá en error, así que antes
+  de actualizar `pg` o Prisma hay que verificar que Prisma lo haya resuelto.
 
 ## Seguridad
 

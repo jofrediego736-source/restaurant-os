@@ -18,6 +18,11 @@ enum OrganizationStatus {
   SUSPENDED // p. ej. por falta de pago: no puede operar, pero sus datos se conservan
 }
 
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED // acceso suspendido en este local (puede seguir activo en otros)
+}
+
 /// Cliente del SaaS (un restaurante o cadena). Todo dato de negocio pertenecerá a una organización.
 model Organization {
   id          String             @id @default(uuid(7)) @db.Uuid
@@ -85,7 +90,8 @@ model Membership {
   userId         String       @map("user_id") @db.Uuid
   roleId         String       @map("role_id") @db.Uuid
   /// true = acceso a todas las sucursales; false = solo a las asignadas (membership_branches).
-  allBranches    Boolean      @default(true) @map("all_branches")
+  allBranches    Boolean          @default(true) @map("all_branches")
+  status         MembershipStatus @default(ACTIVE)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)

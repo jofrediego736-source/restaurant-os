@@ -8,6 +8,10 @@ export type AuditAction =
   | 'organization.updated'
   | 'branch.created'
   | 'branch.updated'
+  | 'role.created'
+  | 'role.updated'
+  | 'role.deleted'
+  | 'member.updated'
   | 'auth.signed_in'
   | 'auth.signed_out'
   | 'auth.signed_out_everywhere';

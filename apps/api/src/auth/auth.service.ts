@@ -119,6 +119,7 @@ export class AuthService {
         name: true,
         memberships: {
           select: {
+            status: true,
             organization: { select: { id: true, name: true, slug: true, status: true } },
             role: { select: { id: true, name: true, isSystem: true, permissions: true } },
           },
@@ -130,8 +131,9 @@ export class AuthService {
       id: user.id,
       email: user.email,
       name: user.name,
-      organizations: user.memberships.map(({ organization, role }) => ({
+      organizations: user.memberships.map(({ status, organization, role }) => ({
         ...organization,
+        membershipStatus: status,
         role: { id: role.id, name: role.name, isSystem: role.isSystem },
         permissions: effectivePermissions(role),
       })),

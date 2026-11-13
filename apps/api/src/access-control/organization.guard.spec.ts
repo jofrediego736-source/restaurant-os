@@ -8,10 +8,17 @@ const ORG_ID = '0190a0c2-0000-7000-8000-000000000001';
 const USER = { id: '0190a0c2-0000-7000-8000-0000000000aa', email: 'a@b.co', name: 'Ana' };
 
 function membership(
-  overrides: { status?: 'ACTIVE' | 'SUSPENDED'; isSystem?: boolean; permissions?: string[]; allBranches?: boolean } = {},
+  overrides: {
+    status?: 'ACTIVE' | 'SUSPENDED';
+    membershipStatus?: 'ACTIVE' | 'SUSPENDED';
+    isSystem?: boolean;
+    permissions?: string[];
+    allBranches?: boolean;
+  } = {},
 ) {
   return {
     id: 'membership-1',
+    status: overrides.membershipStatus ?? 'ACTIVE',
     allBranches: overrides.allBranches ?? true,
     branches: [{ branchId: 'branch-1' }],
     organization: {
@@ -86,6 +93,13 @@ describe('OrganizationGuard', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('responde 403 si el acceso del miembro a este local está suspendido', async () => {
+    findUnique.mockResolvedValue(membership({ membershipStatus: 'SUSPENDED' }));
+    await expect(
+      guard.canActivate(contextFor({ user: USER, params: { organizationId: ORG_ID } })),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('responde 403 si el rol no tiene el permiso exigido', async () => {
     getAllAndOverride.mockReturnValue(['audit.view']);
     findUnique.mockResolvedValue(membership({ permissions: ['members.manage'] }));
@@ -105,7 +119,12 @@ describe('OrganizationGuard', () => {
     findUnique.mockResolvedValue(membership({ permissions: ['audit.view'] }));
     const request: TenantRequest = { user: USER, params: { organizationId: ORG_ID } };
     await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
-    expect(request.tenant).toMatchObject({ organizationId: ORG_ID, membershipId: 'membership-1', role: { name: 'Cajero' } });
+    expect(request.tenant).toMatchObject({
+      organizationId: ORG_ID,
+      userId: USER.id,
+      membershipId: 'membership-1',
+      role: { name: 'Cajero' },
+    });
   });
 
   it('expone las sucursales asignadas de un miembro con acceso restringido', async () => {

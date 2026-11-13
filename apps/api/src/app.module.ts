@@ -8,8 +8,10 @@ import { AuthModule } from './auth/auth.module.js';
 import { BranchesModule } from './branches/branches.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
+import { MembersModule } from './members/members.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { RolesModule } from './roles/roles.module.js';
 
 @Module({
   imports: [
@@ -26,6 +28,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuditModule,
     OrganizationsModule,
     BranchesModule,
+    RolesModule,
+    MembersModule,
     HealthModule,
   ],
   controllers: [AppController],

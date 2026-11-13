@@ -4,6 +4,8 @@ import type { AuthUser } from '../auth/auth.types.js';
 /** Local en cuyo contexto se ejecuta la petición, resuelto y verificado por OrganizationGuard. */
 export type Tenant = {
   organizationId: string;
+  /** Usuario autenticado que hace la petición. */
+  userId: string;
   membershipId: string;
   organization: {
     id: string;

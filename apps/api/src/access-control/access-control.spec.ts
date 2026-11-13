@@ -1,4 +1,11 @@
-import { ALL_PERMISSIONS, PERMISSIONS, effectivePermissions, hasPermission, isPermission } from './permissions.js';
+import {
+  ALL_PERMISSIONS,
+  PERMISSION_DESCRIPTIONS,
+  PERMISSIONS,
+  effectivePermissions,
+  hasPermission,
+  isPermission,
+} from './permissions.js';
 import { DEFAULT_ROLE_TEMPLATES, buildDefaultRoles } from './role-templates.js';
 
 describe('Catálogo de permisos', () => {
@@ -9,6 +16,14 @@ describe('Catálogo de permisos', () => {
   it('reconoce solo permisos del catálogo', () => {
     expect(isPermission('roles.manage')).toBe(true);
     expect(isPermission('permiso.inventado')).toBe(false);
+  });
+});
+
+describe('PERMISSION_DESCRIPTIONS', () => {
+  it('describe cada permiso del catálogo', () => {
+    for (const permission of ALL_PERMISSIONS) {
+      expect(PERMISSION_DESCRIPTIONS[permission]).toEqual(expect.any(String));
+    }
   });
 });
 

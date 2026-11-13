@@ -20,6 +20,15 @@ export const PERMISSIONS = {
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 
+/** Descripción de cada permiso, para la pantalla de edición de roles. */
+export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
+  'organization.manage': 'Editar la configuración del local',
+  'roles.manage': 'Crear, editar y eliminar roles',
+  'members.manage': 'Gestionar el personal: roles, sucursales y suspensiones',
+  'branches.manage': 'Crear y editar sucursales, y pausar sus pedidos',
+  'audit.view': 'Consultar el registro de actividad',
+};
+
 export const ALL_PERMISSIONS: readonly Permission[] = Object.values(PERMISSIONS);
 
 export function isPermission(value: string): value is Permission {

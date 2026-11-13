@@ -45,6 +45,7 @@ export class OrganizationGuard implements CanActivate {
       where: { organizationId_userId: { organizationId, userId: user.id } },
       select: {
         id: true,
+        status: true,
         allBranches: true,
         organization: {
           select: { id: true, name: true, slug: true, status: true, timezone: true, currency: true },
@@ -65,6 +66,14 @@ export class OrganizationGuard implements CanActivate {
       });
     }
 
+    if (membership.status === 'SUSPENDED') {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'MEMBERSHIP_SUSPENDED',
+        message: 'Tu acceso a este local está suspendido',
+      });
+    }
+
     const required =
       this.reflector.getAllAndOverride<Permission[] | undefined>(REQUIRED_PERMISSIONS, [
         context.getHandler(),
@@ -80,6 +89,7 @@ export class OrganizationGuard implements CanActivate {
 
     request.tenant = {
       organizationId,
+      userId: user.id,
       membershipId: membership.id,
       organization: membership.organization,
       role: membership.role,

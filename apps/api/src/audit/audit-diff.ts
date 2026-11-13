@@ -18,5 +18,8 @@ export function auditDiff<T extends Record<string, unknown>>(
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  }
   return (a ?? null) === (b ?? null);
 }
