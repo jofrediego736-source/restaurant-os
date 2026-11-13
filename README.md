@@ -57,7 +57,8 @@ sistema controla quién puede editar cada cosa mediante permisos.
 - **Roles**: cada local los crea, edita y elimina, y decide qué permisos tiene cada uno.
 - **Roles iniciales** (`role-templates.ts`): Dueño, Administrador, Encargado, Cajero, Mesero,
   Cocina, Repartidor y Contabilidad. Son solo un punto de partida: el local puede modificarlos.
-  Administrador y Encargado parten con `catalog.manage`. Las plantillas se aplican al crear un
+  Administrador y Encargado parten con `catalog.manage` y `catalog.availability`; Cajero y Cocina,
+  solo con `catalog.availability`. Las plantillas se aplican al crear un
   local; los locales ya existentes conservan sus roles y su Dueño asigna los permisos nuevos.
 - **Dueño** es un rol de sistema: tiene todos los permisos (incluidos los futuros) y no se puede
   editar ni eliminar, para que un local nunca quede sin administrador.
@@ -197,7 +198,23 @@ el permiso `catalog.manage`. Rutas bajo `/orgs/:organizationId/catalog`:
   local, productos en su categoría y opciones en su grupo. El SKU es opcional y único en el local.
 - Reordenar exige la lista completa de elementos actuales (`400 REORDER_MISMATCH` si no coincide),
   para que dos personas editando a la vez no mezclen posiciones sin saberlo.
-- Pendiente (tarea 10b): precio por sucursal y productos u opciones agotados por sucursal.
+
+### Por sucursal
+
+Cada sucursal puede tener un **precio propio** para un producto y marcar productos u opciones
+como **agotados**. Sin ajuste, usa el precio base y todo está disponible. Rutas bajo
+`/orgs/:organizationId/branches/:branchId/catalog`, solo para quien tiene acceso a esa sucursal
+(si no, `404`):
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/` | Productos (`basePrice`, `branchPrice`, `price` que se cobra, `isAvailable`) y opciones (`isAvailable`) |
+| PATCH | `/products/:productId` | `{ price?, isAvailable? }`: precio propio (`null` = vuelve al base) y/o agotado |
+| PATCH | `/options/:optionId` | `{ isAvailable }`: opción agotada o disponible |
+
+- Cambiar el precio exige `catalog.manage`.
+- Marcar agotado exige `catalog.availability` (o `catalog.manage`): así Cocina o Caja avisan que
+  algo se acabó sin poder tocar precios, y solo en las sucursales que el Dueño les asignó.
 
 ## Plataforma (personal de Restaurant OS)
 
@@ -250,6 +267,7 @@ Eventos registrados: `organization.created`, `organization.updated`, `branch.cre
 `branch.updated`, `role.created`, `role.updated`, `role.deleted`, `member.updated`, `member.invited`,
 `invitation.revoked`, `invitation.accepted`, `category.*`, `categories.reordered`, `product.*`,
 `products.reordered`, `modifier_group.*`, `modifier_option.*`, `modifier_options.reordered`,
+`branch_product.updated`, `branch_modifier_option.updated`,
 `organization.suspended`, `organization.reactivated`,
 `platform.admin_granted`, `platform.admin_revoked`,
 `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`, `auth.mfa_enabled`, `auth.mfa_disabled`,

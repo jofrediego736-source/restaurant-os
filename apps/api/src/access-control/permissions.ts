@@ -18,6 +18,8 @@ export const PERMISSIONS = {
   AUDIT_VIEW: 'audit.view',
   /** Crear y editar categorías, productos, grupos de opciones y precios. */
   CATALOG_MANAGE: 'catalog.manage',
+  /** Marcar productos y opciones como agotados o disponibles en las sucursales asignadas. */
+  CATALOG_AVAILABILITY: 'catalog.availability',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -30,6 +32,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'branches.manage': 'Crear y editar sucursales, y pausar sus pedidos',
   'audit.view': 'Consultar el registro de actividad',
   'catalog.manage': 'Editar el catálogo: categorías, productos, opciones y precios',
+  'catalog.availability': 'Marcar productos y opciones como agotados en sus sucursales',
 };
 
 export const ALL_PERMISSIONS: readonly Permission[] = Object.values(PERMISSIONS);

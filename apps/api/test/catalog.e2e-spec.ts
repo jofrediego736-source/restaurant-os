@@ -96,6 +96,8 @@ describe('Catálogo (e2e)', () => {
     const userIds = users.map((u) => u.id);
     const orgIds = [orgA, orgB].filter(Boolean);
     const byOrg = { organizationId: { in: orgIds } };
+    await prisma.branchProduct.deleteMany({ where: byOrg });
+    await prisma.branchModifierOption.deleteMany({ where: byOrg });
     await prisma.productModifierGroup.deleteMany({ where: byOrg });
     await prisma.product.deleteMany({ where: byOrg });
     await prisma.category.deleteMany({ where: byOrg });

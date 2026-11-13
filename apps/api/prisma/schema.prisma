@@ -171,6 +171,8 @@ model Branch {
   updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   members         MembershipBranch[]
+  productSettings BranchProduct[]
+  optionSettings  BranchModifierOption[]
 
   /// No puede haber dos sucursales con el mismo nombre en un local.
   @@unique([organizationId, name])
@@ -337,6 +339,7 @@ model Product {
   /// Llave compuesta: solo categorías del mismo local.
   category       Category               @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
   modifierGroups ProductModifierGroup[]
+  branchSettings BranchProduct[]
 
   /// No se repite el nombre dentro de una categoría.
   @@unique([organizationId, categoryId, name])
@@ -379,6 +382,7 @@ model ModifierOption {
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Borrar el grupo borra sus opciones.
   group          ModifierGroup @relation(fields: [organizationId, groupId], references: [organizationId, id], onDelete: Cascade)
+  branchSettings BranchModifierOption[]
 
   @@unique([organizationId, groupId, name])
   @@unique([organizationId, id])
@@ -398,4 +402,38 @@ model ProductModifierGroup {
   @@id([productId, groupId])
   @@index([organizationId, groupId])
   @@map("product_modifier_groups")
+}
+
+/// Ajustes de un producto en una sucursal. Sin fila = precio base y disponible.
+model BranchProduct {
+  organizationId String   @map("organization_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  /// Precio propio de la sucursal (mismas reglas que products.price). null = usa el precio base.
+  price          Int?
+  /// false = agotado en esta sucursal.
+  isAvailable    Boolean  @default(true) @map("is_available")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Llaves compuestas: sucursal y producto del mismo local.
+  branch         Branch   @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  product        Product  @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([branchId, productId])
+  @@index([organizationId, productId])
+  @@map("branch_products")
+}
+
+/// Disponibilidad de una opción en una sucursal ("hoy no queda palta"). Sin fila = disponible.
+model BranchModifierOption {
+  organizationId String         @map("organization_id") @db.Uuid
+  branchId       String         @map("branch_id") @db.Uuid
+  optionId       String         @map("option_id") @db.Uuid
+  isAvailable    Boolean        @default(true) @map("is_available")
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  branch         Branch         @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  option         ModifierOption @relation(fields: [organizationId, optionId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([branchId, optionId])
+  @@index([organizationId, optionId])
+  @@map("branch_modifier_options")
 }

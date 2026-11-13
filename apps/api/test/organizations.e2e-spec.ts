@@ -121,7 +121,8 @@ describe('Locales: aislamiento, permisos y auditoría (e2e)', () => {
     it('un cajero ve su local, pero sin permisos administrativos', async () => {
       const res = await http().get(`/orgs/${orgA}`).set('Cookie', cashierA).expect(200);
       expect(res.body.role).toMatchObject({ name: 'Cajero', isSystem: false });
-      expect(res.body.permissions).toEqual([]);
+      // Su rol inicial solo permite marcar productos agotados en sus sucursales.
+      expect(res.body.permissions).toEqual(['catalog.availability']);
     });
 
     it('un cajero no puede ver la auditoría (403 PERMISSION_DENIED)', async () => {

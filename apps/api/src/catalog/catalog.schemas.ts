@@ -164,3 +164,23 @@ export type CreateModifierGroupInput = z.infer<typeof createModifierGroupSchema>
 export type UpdateModifierGroupInput = z.infer<typeof updateModifierGroupSchema>;
 export type CreateModifierOptionInput = z.infer<typeof createModifierOptionSchema>;
 export type UpdateModifierOptionInput = z.infer<typeof updateModifierOptionSchema>;
+
+// ─── Por sucursal ───────────────────────────────────────────────────────────
+
+/**
+ * Ajustes de un producto en una sucursal. `price: null` vuelve al precio base.
+ * Cambiar el precio exige catalog.manage; la disponibilidad, catalog.availability o catalog.manage.
+ */
+export const updateBranchProductSchema = z
+  .object({
+    price: amount('El precio', MAX_PRICE).nullable().optional(),
+    isAvailable: z.boolean({ error: 'isAvailable debe ser verdadero o falso' }).optional(),
+  })
+  .refine(notEmpty, NOT_EMPTY);
+
+export const updateBranchOptionSchema = z.object({
+  isAvailable: z.boolean({ error: 'isAvailable es obligatorio y debe ser verdadero o falso' }),
+});
+
+export type UpdateBranchProductInput = z.infer<typeof updateBranchProductSchema>;
+export type UpdateBranchOptionInput = z.infer<typeof updateBranchOptionSchema>;
