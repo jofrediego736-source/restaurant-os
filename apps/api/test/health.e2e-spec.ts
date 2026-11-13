@@ -35,4 +35,31 @@ describe('Health (e2e)', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
     expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
+
+  it('fuera de producción no pide actualizar a https (Safari en localhost)', async () => {
+    const res = await request(app.getHttpServer()).get('/health');
+    expect(res.headers['content-security-policy']).not.toContain('upgrade-insecure-requests');
+  });
+});
+
+describe('Cabeceras de seguridad en producción (e2e)', () => {
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleFixture.createNestApplication();
+    configureApp(app, { production: true });
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('en producción pide al navegador usar siempre https', async () => {
+    const res = await request(app.getHttpServer()).get('/health');
+    expect(res.headers['content-security-policy']).toContain('upgrade-insecure-requests');
+  });
 });

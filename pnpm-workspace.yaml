@@ -3,9 +3,11 @@ packages:
   - "packages/*"
 
 # Dependencias cuyos scripts de instalación (postinstall) se permiten o bloquean.
-# Bloqueados (false): no necesitan su script de instalación; sus binarios ya vienen incluidos.
+# Bloqueados (false): sus binarios ya vienen incluidos, o el script solo envía
+# estadísticas a terceros (@scarf/scarf, telemetría de swagger-ui). Ninguno es necesario.
 allowBuilds:
   '@prisma/engines': false
+  '@scarf/scarf': false
   esbuild: false
   prisma: false
   sharp: false

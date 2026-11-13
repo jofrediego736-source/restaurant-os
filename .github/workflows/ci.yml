@@ -1,0 +1,69 @@
+# Verifica cada cambio: compila, revisa el código y ejecuta todas las pruebas
+# contra una base de datos PostgreSQL real, igual que en desarrollo.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: restaurant_os
+          # Base de datos desechable, solo existe durante la ejecución del CI.
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: restaurant_os
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U restaurant_os -d restaurant_os"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://restaurant_os:ci_only_password@localhost:5432/restaurant_os?schema=public
+      NODE_ENV: test
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+
+      - name: Activar pnpm (versión fijada en package.json)
+        run: corepack enable pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Aplicar migraciones
+        run: pnpm --filter api prisma:deploy
+
+      - name: Compilar
+        run: pnpm build
+
+      - name: Revisar código
+        run: pnpm lint
+
+      - name: Pruebas unitarias
+        run: pnpm test
+
+      - name: Pruebas end-to-end
+        run: pnpm test:e2e

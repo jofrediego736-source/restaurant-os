@@ -3,11 +3,17 @@ import { validateEnv } from './env.validation.js';
 const VALID_URL = 'postgresql://user:secret-value@localhost:5432/db?schema=public';
 
 describe('validateEnv', () => {
-  it('acepta una configuración válida y usa el puerto 3000 por defecto', () => {
+  it('acepta una configuración válida con valores por defecto (development, puerto 3000)', () => {
     expect(validateEnv({ DATABASE_URL: VALID_URL })).toEqual({
+      NODE_ENV: 'development',
       DATABASE_URL: VALID_URL,
       PORT: 3000,
     });
+  });
+
+  it('acepta NODE_ENV válido y rechaza uno desconocido', () => {
+    expect(validateEnv({ DATABASE_URL: VALID_URL, NODE_ENV: 'production' }).NODE_ENV).toBe('production');
+    expect(() => validateEnv({ DATABASE_URL: VALID_URL, NODE_ENV: 'staging' })).toThrow('NODE_ENV');
   });
 
   it('convierte PORT a número', () => {

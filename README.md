@@ -97,6 +97,9 @@ pnpm dev:api                # API  → http://localhost:3001
 pnpm dev:web                # Web  → http://localhost:3000
 ```
 
+Documentación interactiva de la API (solo fuera de producción): http://localhost:3001/docs
+(especificación OpenAPI en `/docs-json`).
+
 Comprobar que la API se conecta a la base de datos:
 
 ```bash
@@ -148,6 +151,16 @@ curl http://localhost:3001/health   # {"status":"ok","database":"up"}
 | `pnpm db:up` / `db:down` | Inicia / detiene PostgreSQL |
 | `pnpm db:logs` | Muestra los logs de PostgreSQL |
 | `pnpm db:migrate` | Crea/aplica migraciones en desarrollo (`prisma migrate dev`) |
+
+## Integración continua
+
+Cada push a `main` y cada pull request ejecuta en GitHub Actions (`.github/workflows/ci.yml`):
+instalación, migraciones, build, lint, pruebas unitarias y pruebas e2e contra PostgreSQL 17.
+
+## Planificación
+
+El análisis de la Fase 1 (arquitectura, base de datos, roadmap y decisiones aprobadas) está en el
+documento "Restaurant OS — Análisis profesional (Fase 1)".
 
 ## Seguridad
 
