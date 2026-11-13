@@ -46,6 +46,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
+          # setup-node v5 intenta usar la caché de pnpm antes de que pnpm exista
+          # (se activa con Corepack en el paso siguiente). Se desactiva para evitarlo.
+          package-manager-cache: false
 
       - name: Activar pnpm (versión fijada en package.json)
         run: corepack enable pnpm
