@@ -1,9 +1,25 @@
+import { join } from 'node:path';
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { validateEnv } from './config/env.validation.js';
+import { HealthModule } from './health/health.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
-  imports: [],
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      // .env de la raíz del monorepo. src/ y dist/ están ambos tres niveles por debajo.
+      // Si el archivo no existe (producción), se usan las variables de entorno del sistema.
+      envFilePath: join(import.meta.dirname, '..', '..', '..', '.env'),
+      validate: validateEnv,
+    }),
+    PrismaModule,
+    HealthModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

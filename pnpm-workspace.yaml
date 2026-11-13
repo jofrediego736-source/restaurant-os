@@ -3,7 +3,10 @@ packages:
   - "packages/*"
 
 # Dependencias cuyos scripts de instalación (postinstall) se permiten o bloquean.
-# Bloqueados: ambos traen binarios precompilados y no necesitan compilar nada.
+# Bloqueados (false): no necesitan su script de instalación; sus binarios ya vienen incluidos.
 allowBuilds:
+  '@prisma/engines': false
+  esbuild: false
+  prisma: false
   sharp: false
   unrs-resolver: false

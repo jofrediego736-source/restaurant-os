@@ -27,3 +27,6 @@ pnpm-debug.log*
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Código generado por Prisma (se regenera con `pnpm --filter api prisma:generate`)
+apps/api/src/generated/

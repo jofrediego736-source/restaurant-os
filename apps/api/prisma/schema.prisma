@@ -1,0 +1,11 @@
+// Esquema de datos de Restaurant OS.
+// La URL de conexión se configura en prisma.config.ts (Prisma 7).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
