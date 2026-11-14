@@ -57,8 +57,15 @@ sistema controla quién puede editar cada cosa mediante permisos.
 - **Roles**: cada local los crea, edita y elimina, y decide qué permisos tiene cada uno.
 - **Roles iniciales** (`role-templates.ts`): Dueño, Administrador, Encargado, Cajero, Mesero,
   Cocina, Repartidor y Contabilidad. Son solo un punto de partida: el local puede modificarlos.
-  Administrador y Encargado parten con `catalog.manage` y `catalog.availability`; Cajero y Cocina,
-  solo con `catalog.availability`. Las plantillas se aplican al crear un
+  Permisos iniciales del catálogo y los pedidos:
+
+  | Rol | Permisos iniciales |
+  |---|---|
+  | Administrador | además de los administrativos: `catalog.manage`, `catalog.availability`, `orders.create`, `orders.view` |
+  | Encargado | `catalog.manage`, `catalog.availability`, `orders.create`, `orders.view` |
+  | Cajero | `catalog.availability`, `orders.create`, `orders.view` |
+  | Mesero | `orders.create`, `orders.view` |
+  | Cocina | `catalog.availability`, `orders.view` | Las plantillas se aplican al crear un
   local; los locales ya existentes conservan sus roles y su Dueño asigna los permisos nuevos.
 - **Dueño** es un rol de sistema: tiene todos los permisos (incluidos los futuros) y no se puede
   editar ni eliminar, para que un local nunca quede sin administrador.
@@ -216,6 +223,46 @@ como **agotados**. Sin ajuste, usa el precio base y todo está disponible. Rutas
 - Marcar agotado exige `catalog.availability` (o `catalog.manage`): así Cocina o Caja avisan que
   algo se acabó sin poder tocar precios, y solo en las sucursales que el Dueño les asignó.
 
+## Pedidos
+
+Pedidos que toma el personal (caja, mesa, teléfono). Rutas bajo
+`/orgs/:organizationId/branches/:branchId/orders`, solo para quien tiene acceso a esa sucursal:
+
+| Método | Ruta | Permiso | Descripción |
+|---|---|---|---|
+| POST | `/quote` | `orders.create` | `{ items }`: calcula el total sin crear el pedido |
+| POST | `/` | `orders.create` | Crea el pedido. Exige la cabecera `Idempotency-Key` |
+| GET | `/` | `orders.view` | Lista; filtros `status`, `date` (AAAA-MM-DD), `limit`, `before` |
+| GET | `/:orderId` | `orders.view` | Detalle con líneas y opciones |
+
+Cuerpo de un pedido:
+
+```json
+{
+  "type": "DINE_IN",
+  "tableLabel": "Mesa 4",
+  "items": [{ "productId": "…", "quantity": 2, "optionIds": ["…"], "notes": "Bien cocida" }]
+}
+```
+
+- **Los precios los calcula el servidor**, con el precio de la sucursal (o el base) más lo que suman
+  las opciones. El cliente nunca envía montos.
+- Se valida que el producto esté a la venta y no agotado en la sucursal, que cada opción pertenezca
+  a un grupo del producto y esté disponible, y el mínimo y máximo de cada grupo
+  (`400 INVALID_PRODUCT`, `PRODUCT_UNAVAILABLE`, `PRODUCT_SOLD_OUT`, `INVALID_OPTION`,
+  `OPTION_UNAVAILABLE`, `INVALID_SELECTION`). La sucursal debe estar activa y recibiendo pedidos
+  (`409 BRANCH_NOT_ACCEPTING_ORDERS`).
+- **Copia al vender**: cada pedido guarda el nombre y el precio de productos y opciones. Editar el
+  catálogo después no cambia el historial. Un producto u opción ya vendido no se puede borrar
+  (`409 CATALOG_ITEM_IN_USE`): se archiva.
+- **Anti-duplicado**: la cabecera `Idempotency-Key` (un UUID generado por el cliente para cada
+  pedido) hace seguro reintentar: la misma clave con el mismo contenido devuelve el mismo pedido,
+  y con otro contenido responde `422 IDEMPOTENCY_KEY_REUSED`.
+- **Numeración**: #1, #2… por sucursal, reiniciada cada día según la zona horaria del local
+  (tabla `order_counters`, con un incremento atómico que nunca repite números).
+- Total = suma de las líneas, con IVA incluido. Pagos, propinas y descuentos llegarán en sus tareas.
+- Pendiente (tarea 11b): cambios de estado, cancelación con motivo e historial.
+
 ## Plataforma (personal de Restaurant OS)
 
 Rutas `/platform/...` para administrar a los clientes del SaaS. Exigen **sesión con segundo factor
@@ -267,7 +314,7 @@ Eventos registrados: `organization.created`, `organization.updated`, `branch.cre
 `branch.updated`, `role.created`, `role.updated`, `role.deleted`, `member.updated`, `member.invited`,
 `invitation.revoked`, `invitation.accepted`, `category.*`, `categories.reordered`, `product.*`,
 `products.reordered`, `modifier_group.*`, `modifier_option.*`, `modifier_options.reordered`,
-`branch_product.updated`, `branch_modifier_option.updated`,
+`branch_product.updated`, `branch_modifier_option.updated`, `order.created`,
 `organization.suspended`, `organization.reactivated`,
 `platform.admin_granted`, `platform.admin_revoked`,
 `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`, `auth.mfa_enabled`, `auth.mfa_disabled`,

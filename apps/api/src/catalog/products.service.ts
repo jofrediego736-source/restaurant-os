@@ -5,7 +5,14 @@ import { AuditService } from '../audit/audit.service.js';
 import { badRequest, conflict } from '../common/errors.js';
 import type { Prisma, Product } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertSameItems, assertUuid, emptyToNull, nextPosition, translateUniqueViolation } from './catalog.common.js';
+import {
+  assertSameItems,
+  assertUuid,
+  emptyToNull,
+  nextPosition,
+  translateInUse,
+  translateUniqueViolation,
+} from './catalog.common.js';
 import type {
   CreateProductInput,
   ListProductsQuery,
@@ -166,29 +173,34 @@ export class ProductsService {
   }
 
   /**
-   * Borra el producto y sus enlaces a grupos de opciones. Cuando existan pedidos, la base de
-   * datos impedirá borrar un producto ya vendido: entonces se archiva (isActive: false).
+   * Borra el producto y sus enlaces a grupos de opciones. Un producto ya vendido no se borra
+   * (409 CATALOG_ITEM_IN_USE): se archiva (isActive: false).
    */
   async remove(tenant: Tenant, productId: string, actorUserId: string, ipAddress?: string): Promise<void> {
     assertUuid(productId, NOT_FOUND);
     const organizationId = tenant.organizationId;
-    await this.prisma.$transaction(async (tx) => {
-      const product = await findProduct(tx, organizationId, productId);
-      await tx.product.delete({ where: { id: product.id } });
-      await this.audit.record(
-        {
-          action: 'product.deleted',
-          organizationId,
-          actorUserId,
-          entityType: 'product',
-          entityId: product.id,
-          changes: { before: auditable(product) },
-          ipAddress,
-        },
-        tx,
-      );
-    });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const product = await findProduct(tx, organizationId, productId);
+        await tx.product.delete({ where: { id: product.id } });
+        await this.audit.record(
+          {
+            action: 'product.deleted',
+            organizationId,
+            actorUserId,
+            entityType: 'product',
+            entityId: product.id,
+            changes: { before: auditable(product) },
+            ipAddress,
+          },
+          tx,
+        );
+      });
+    } catch (error) {
+      throw translateInUse(error);
+    }
   }
+
 
   /** Reordena todos los productos de una categoría según la lista recibida. */
   async reorder(tenant: Tenant, categoryId: string, input: ReorderInput, actorUserId: string, ipAddress?: string) {

@@ -11,6 +11,7 @@ import { validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
 import { InvitationsModule } from './invitations/invitations.module.js';
 import { MembersModule } from './members/members.module.js';
+import { OrdersModule } from './orders/orders.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { PlatformModule } from './platform/platform.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -32,6 +33,7 @@ import { RolesModule } from './roles/roles.module.js';
     OrganizationsModule,
     BranchesModule,
     CatalogModule,
+    OrdersModule,
     RolesModule,
     MembersModule,
     InvitationsModule,

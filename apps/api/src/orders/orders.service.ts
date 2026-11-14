@@ -1,0 +1,299 @@
+import { createHash } from 'node:crypto';
+import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import type { Tenant } from '../access-control/tenant.js';
+import { AuditService } from '../audit/audit.service.js';
+import { badRequest, conflict, isUniqueViolation } from '../common/errors.js';
+import { isUuid } from '../common/uuid.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { businessDate, fromDateColumn, toDateColumn } from './business-date.js';
+import { OrderPricingService } from './order-pricing.service.js';
+import type { CreateOrderInput, ListOrdersQuery, QuoteOrderInput } from './orders.schemas.js';
+
+const BRANCH_NOT_FOUND = 'Sucursal no encontrada';
+const ORDER_NOT_FOUND = 'Pedido no encontrado';
+/** Claves generadas por el cliente: un UUID o similar. */
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
+
+const ORDER_DETAIL = {
+  createdBy: { select: { id: true, name: true } },
+  items: {
+    orderBy: { position: 'asc' },
+    include: { modifiers: { orderBy: { position: 'asc' } } },
+  },
+} satisfies Prisma.OrderInclude;
+
+type OrderWithDetail = Prisma.OrderGetPayload<{ include: typeof ORDER_DETAIL }>;
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pricing: OrderPricingService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Calcula el total con las mismas reglas que al crear el pedido, sin guardar nada. */
+  async quote(tenant: Tenant, branchId: string, input: QuoteOrderInput) {
+    await this.findOrderingBranch(tenant, branchId);
+    return this.pricing.price(this.prisma, tenant.organizationId, branchId, input.items);
+  }
+
+  /**
+   * Crea un pedido. La clave `Idempotency-Key` hace seguro reintentar: la misma clave con el
+   * mismo contenido devuelve el pedido ya creado; con otro contenido, 422.
+   */
+  async create(
+    tenant: Tenant,
+    branchId: string,
+    input: CreateOrderInput,
+    idempotencyKey: string | undefined,
+    actorUserId: string,
+    ipAddress?: string,
+  ) {
+    if (!idempotencyKey || !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      throw badRequest(
+        'IDEMPOTENCY_KEY_REQUIRED',
+        'Envía la cabecera Idempotency-Key con un identificador único del pedido (8 a 100 letras, números, - o _)',
+      );
+    }
+    const organizationId = tenant.organizationId;
+    const branch = await this.findAccessibleBranch(tenant, branchId);
+    const requestHash = createHash('sha256').update(JSON.stringify({ branchId, input })).digest('hex');
+
+    // Un reintento devuelve el pedido ya creado, aunque la sucursal haya pausado los pedidos después.
+    const replay = await this.findReplay(organizationId, idempotencyKey, requestHash);
+    if (replay) {
+      return replay;
+    }
+    assertAcceptingOrders(branch);
+
+    try {
+      const orderId = await this.prisma.$transaction(async (tx) => {
+        const priced = await this.pricing.price(tx, organizationId, branchId, input.items);
+        const date = businessDate(branch.organization.timezone);
+        const number = await nextOrderNumber(tx, organizationId, branchId, date);
+        const order = await tx.order.create({
+          data: {
+            organizationId,
+            branchId,
+            number,
+            businessDate: toDateColumn(date),
+            type: input.type,
+            tableLabel: input.tableLabel || null,
+            contactName: input.contactName || null,
+            contactPhone: input.contactPhone || null,
+            notes: input.notes || null,
+            subtotal: priced.subtotal,
+            total: priced.total,
+            idempotencyKey,
+            requestHash,
+            createdByUserId: actorUserId,
+          },
+        });
+        const items = await tx.orderItem.createManyAndReturn({
+          data: priced.items.map((item, position) => ({
+            organizationId,
+            orderId: order.id,
+            productId: item.productId,
+            productName: item.productName,
+            unitPrice: item.unitPrice,
+            optionsPrice: item.optionsPrice,
+            quantity: item.quantity,
+            lineTotal: item.lineTotal,
+            notes: item.notes,
+            position,
+          })),
+          select: { id: true, position: true },
+        });
+        const itemIdByPosition = new Map(items.map((item) => [item.position, item.id]));
+        const modifiers = priced.items.flatMap((item, position) =>
+          item.modifiers.map((modifier, modifierPosition) => ({
+            organizationId,
+            orderItemId: itemIdByPosition.get(position) as string,
+            ...modifier,
+            position: modifierPosition,
+          })),
+        );
+        if (modifiers.length > 0) {
+          await tx.orderItemModifier.createMany({ data: modifiers });
+        }
+        await this.audit.record(
+          {
+            action: 'order.created',
+            organizationId,
+            actorUserId,
+            entityType: 'order',
+            entityId: order.id,
+            changes: { after: { branchId, number, businessDate: date, type: input.type, total: priced.total } },
+            ipAddress,
+          },
+          tx,
+        );
+        return order.id;
+      });
+      return this.get(tenant, branchId, orderId);
+    } catch (error) {
+      // Dos peticiones simultáneas con la misma clave: la segunda devuelve el pedido de la primera.
+      if (isUniqueViolation(error)) {
+        const concurrent = await this.findReplay(organizationId, idempotencyKey, requestHash);
+        if (concurrent) {
+          return concurrent;
+        }
+      }
+      throw error;
+    }
+  }
+
+  /** Pedidos de la sucursal, del más reciente al más antiguo, paginados por cursor (`before` = id). */
+  async list(tenant: Tenant, branchId: string, { status, date, limit, before }: ListOrdersQuery) {
+    await this.findAccessibleBranch(tenant, branchId);
+    const rows = await this.prisma.order.findMany({
+      where: {
+        organizationId: tenant.organizationId,
+        branchId,
+        ...(status && { status }),
+        ...(date && { businessDate: toDateColumn(date) }),
+        ...(before && { id: { lt: before } }),
+      },
+      orderBy: { id: 'desc' },
+      take: limit + 1,
+      include: { _count: { select: { items: true } } },
+    });
+    const items = rows.slice(0, limit).map((order) => ({
+      id: order.id,
+      number: order.number,
+      businessDate: fromDateColumn(order.businessDate),
+      type: order.type,
+      status: order.status,
+      tableLabel: order.tableLabel,
+      contactName: order.contactName,
+      total: order.total,
+      itemCount: order._count.items,
+      createdAt: order.createdAt,
+    }));
+    return { items, nextCursor: rows.length > limit ? items.at(-1)?.id ?? null : null };
+  }
+
+  async get(tenant: Tenant, branchId: string, orderId: string) {
+    await this.findAccessibleBranch(tenant, branchId);
+    if (!isUuid(orderId)) {
+      throw new NotFoundException(ORDER_NOT_FOUND);
+    }
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, organizationId: tenant.organizationId, branchId },
+      include: ORDER_DETAIL,
+    });
+    if (!order) {
+      throw new NotFoundException(ORDER_NOT_FOUND);
+    }
+    return orderResponse(order);
+  }
+
+  /** El pedido ya creado con esa clave, si el contenido coincide; 422 si la clave se reutilizó. */
+  private async findReplay(organizationId: string, idempotencyKey: string, requestHash: string) {
+    const existing = await this.prisma.order.findUnique({
+      where: { organizationId_idempotencyKey: { organizationId, idempotencyKey } },
+      include: ORDER_DETAIL,
+    });
+    if (!existing) {
+      return null;
+    }
+    if (existing.requestHash !== requestHash) {
+      throw new UnprocessableEntityException({
+        statusCode: 422,
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        message: 'Esa Idempotency-Key ya se usó para otro pedido: genera una nueva para cada pedido',
+      });
+    }
+    return orderResponse(existing);
+  }
+
+  /** La sucursal, solo si es del local y el usuario tiene acceso a ella; si no, 404. */
+  private async findAccessibleBranch(tenant: Tenant, branchId: string) {
+    if (!isUuid(branchId) || (!tenant.allBranches && !tenant.branchIds.includes(branchId))) {
+      throw new NotFoundException(BRANCH_NOT_FOUND);
+    }
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, organizationId: tenant.organizationId },
+      select: { id: true, isActive: true, acceptingOrders: true, organization: { select: { timezone: true } } },
+    });
+    if (!branch) {
+      throw new NotFoundException(BRANCH_NOT_FOUND);
+    }
+    return branch;
+  }
+
+  /** Además de accesible, la sucursal debe estar activa y recibiendo pedidos. */
+  private async findOrderingBranch(tenant: Tenant, branchId: string) {
+    const branch = await this.findAccessibleBranch(tenant, branchId);
+    assertAcceptingOrders(branch);
+    return branch;
+  }
+}
+
+function assertAcceptingOrders(branch: { isActive: boolean; acceptingOrders: boolean }): void {
+  if (!branch.isActive || !branch.acceptingOrders) {
+    throw conflict('BRANCH_NOT_ACCEPTING_ORDERS', 'La sucursal no está recibiendo pedidos en este momento');
+  }
+}
+
+/**
+ * Siguiente número del día en la sucursal, en una sola sentencia atómica: la fila del contador
+ * queda bloqueada hasta el fin de la transacción, así dos pedidos simultáneos nunca comparten
+ * número. Si la transacción falla, el número no se consume.
+ */
+async function nextOrderNumber(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  branchId: string,
+  date: string,
+): Promise<number> {
+  const rows = await tx.$queryRaw<{ last_number: number }[]>`
+    INSERT INTO order_counters (organization_id, branch_id, business_date, last_number)
+    VALUES (${organizationId}::uuid, ${branchId}::uuid, ${date}::date, 1)
+    ON CONFLICT (branch_id, business_date)
+    DO UPDATE SET last_number = order_counters.last_number + 1
+    RETURNING last_number`;
+  const [row] = rows;
+  if (!row) {
+    throw new Error('El contador de pedidos no devolvió un número');
+  }
+  return row.last_number;
+}
+
+function orderResponse(order: OrderWithDetail) {
+  return {
+    id: order.id,
+    branchId: order.branchId,
+    number: order.number,
+    businessDate: fromDateColumn(order.businessDate),
+    type: order.type,
+    status: order.status,
+    tableLabel: order.tableLabel,
+    contactName: order.contactName,
+    contactPhone: order.contactPhone,
+    notes: order.notes,
+    subtotal: order.subtotal,
+    total: order.total,
+    createdBy: order.createdBy,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    items: order.items.map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      productName: item.productName,
+      unitPrice: item.unitPrice,
+      optionsPrice: item.optionsPrice,
+      quantity: item.quantity,
+      lineTotal: item.lineTotal,
+      notes: item.notes,
+      modifiers: item.modifiers.map((modifier) => ({
+        optionId: modifier.optionId,
+        groupName: modifier.groupName,
+        optionName: modifier.optionName,
+        priceDelta: modifier.priceDelta,
+      })),
+    })),
+  };
+}

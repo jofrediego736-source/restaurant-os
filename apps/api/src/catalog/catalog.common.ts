@@ -45,3 +45,13 @@ export function translateUniqueViolation(error: unknown): unknown {
     ? conflict('CATALOG_DUPLICATE', 'Ya existe un elemento con esos datos en el catálogo')
     : error;
 }
+
+/**
+ * Un producto u opción que ya aparece en pedidos no se puede borrar (la base de datos lo impide
+ * con una llave foránea): se responde 409 y se pide archivarlo, para no romper el historial.
+ */
+export function translateInUse(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2003'
+    ? conflict('CATALOG_ITEM_IN_USE', 'Ya se vendió en pedidos: archívalo (isActive: false) en vez de borrarlo')
+    : error;
+}

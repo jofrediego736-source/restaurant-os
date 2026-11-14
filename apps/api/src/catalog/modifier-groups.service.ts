@@ -5,7 +5,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { badRequest, conflict } from '../common/errors.js';
 import type { ModifierGroup, ModifierOption, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertSameItems, assertUuid, nextPosition, translateUniqueViolation } from './catalog.common.js';
+import { assertSameItems, assertUuid, nextPosition, translateInUse, translateUniqueViolation } from './catalog.common.js';
 import type {
   CreateModifierGroupInput,
   CreateModifierOptionInput,
@@ -107,30 +107,37 @@ export class ModifierGroupsService {
     return this.get(tenant, groupId);
   }
 
-  /** Borra el grupo y sus opciones, solo si ningún producto lo usa. */
+  /**
+   * Borra el grupo y sus opciones, solo si ningún producto lo usa y ninguna de sus opciones se
+   * vendió (409 CATALOG_ITEM_IN_USE: archiva las opciones en vez de borrar el grupo).
+   */
   async remove(tenant: Tenant, groupId: string, actorUserId: string, ipAddress?: string): Promise<void> {
     assertUuid(groupId, GROUP_NOT_FOUND);
     const organizationId = tenant.organizationId;
-    await this.prisma.$transaction(async (tx) => {
-      const group = await findGroup(tx, organizationId, groupId);
-      const products = await tx.productModifierGroup.count({ where: { organizationId, groupId } });
-      if (products > 0) {
-        throw conflict('MODIFIER_GROUP_IN_USE', 'Hay productos que usan este grupo: quítalo de ellos antes de borrarlo');
-      }
-      await tx.modifierGroup.delete({ where: { id: group.id } });
-      await this.audit.record(
-        {
-          action: 'modifier_group.deleted',
-          organizationId,
-          actorUserId,
-          entityType: 'modifier_group',
-          entityId: group.id,
-          changes: { before: groupAuditable(group) },
-          ipAddress,
-        },
-        tx,
-      );
-    });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const group = await findGroup(tx, organizationId, groupId);
+        const products = await tx.productModifierGroup.count({ where: { organizationId, groupId } });
+        if (products > 0) {
+          throw conflict('MODIFIER_GROUP_IN_USE', 'Hay productos que usan este grupo: quítalo de ellos antes de borrarlo');
+        }
+        await tx.modifierGroup.delete({ where: { id: group.id } });
+        await this.audit.record(
+          {
+            action: 'modifier_group.deleted',
+            organizationId,
+            actorUserId,
+            entityType: 'modifier_group',
+            entityId: group.id,
+            changes: { before: groupAuditable(group) },
+            ipAddress,
+          },
+          tx,
+        );
+      });
+    } catch (error) {
+      throw translateInUse(error);
+    }
   }
 
   // ─── Opciones ─────────────────────────────────────────────────────────────
@@ -217,29 +224,33 @@ export class ModifierGroupsService {
   }
 
   /**
-   * Borra la opción. Cuando existan pedidos, la base de datos impedirá borrar una opción ya
-   * vendida: entonces se archiva (isActive: false).
+   * Borra la opción. Una opción ya vendida no se borra (409 CATALOG_ITEM_IN_USE): se archiva
+   * (isActive: false).
    */
   async removeOption(tenant: Tenant, groupId: string, optionId: string, actorUserId: string, ipAddress?: string) {
     assertUuid(groupId, GROUP_NOT_FOUND);
     assertUuid(optionId, OPTION_NOT_FOUND);
     const organizationId = tenant.organizationId;
-    await this.prisma.$transaction(async (tx) => {
-      const option = await findOption(tx, organizationId, groupId, optionId);
-      await tx.modifierOption.delete({ where: { id: option.id } });
-      await this.audit.record(
-        {
-          action: 'modifier_option.deleted',
-          organizationId,
-          actorUserId,
-          entityType: 'modifier_option',
-          entityId: option.id,
-          changes: { before: { groupId, ...optionAuditable(option) } },
-          ipAddress,
-        },
-        tx,
-      );
-    });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const option = await findOption(tx, organizationId, groupId, optionId);
+        await tx.modifierOption.delete({ where: { id: option.id } });
+        await this.audit.record(
+          {
+            action: 'modifier_option.deleted',
+            organizationId,
+            actorUserId,
+            entityType: 'modifier_option',
+            entityId: option.id,
+            changes: { before: { groupId, ...optionAuditable(option) } },
+            ipAddress,
+          },
+          tx,
+        );
+      });
+    } catch (error) {
+      throw translateInUse(error);
+    }
     return this.get(tenant, groupId);
   }
 

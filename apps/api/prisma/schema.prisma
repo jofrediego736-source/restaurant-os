@@ -44,6 +44,7 @@ model Organization {
   categories     Category[]
   products       Product[]
   modifierGroups ModifierGroup[]
+  orders         Order[]
 
   @@map("organizations")
 }
@@ -64,6 +65,7 @@ model User {
   invitationsSent     Invitation[] @relation("InvitedBy")
   invitationsAccepted Invitation[] @relation("AcceptedBy")
   platformAdmin       PlatformAdmin?
+  ordersCreated       Order[]      @relation("OrderCreatedBy")
 
   @@map("users")
 }
@@ -173,6 +175,8 @@ model Branch {
   members         MembershipBranch[]
   productSettings BranchProduct[]
   optionSettings  BranchModifierOption[]
+  orders          Order[]
+  orderCounters   OrderCounter[]
 
   /// No puede haber dos sucursales con el mismo nombre en un local.
   @@unique([organizationId, name])
@@ -340,6 +344,7 @@ model Product {
   category       Category               @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
   modifierGroups ProductModifierGroup[]
   branchSettings BranchProduct[]
+  orderItems     OrderItem[]
 
   /// No se repite el nombre dentro de una categoría.
   @@unique([organizationId, categoryId, name])
@@ -383,6 +388,7 @@ model ModifierOption {
   /// Borrar el grupo borra sus opciones.
   group          ModifierGroup @relation(fields: [organizationId, groupId], references: [organizationId, id], onDelete: Cascade)
   branchSettings BranchModifierOption[]
+  orderModifiers OrderItemModifier[]
 
   @@unique([organizationId, groupId, name])
   @@unique([organizationId, id])
@@ -436,4 +442,124 @@ model BranchModifierOption {
   @@id([branchId, optionId])
   @@index([organizationId, optionId])
   @@map("branch_modifier_options")
+}
+
+// ─── Pedidos ────────────────────────────────────────────────────────────────
+// Los precios y nombres se COPIAN al crear el pedido: editar el catálogo después no cambia
+// el historial. Los montos son enteros en la moneda del local, con IVA incluido.
+
+enum OrderType {
+  /// Para consumir en el local.
+  DINE_IN
+  /// Para llevar.
+  TAKEAWAY
+}
+
+enum OrderStatus {
+  RECEIVED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+/// Último número de pedido entregado por sucursal y día (la numeración se reinicia cada día,
+/// según la zona horaria del local).
+model OrderCounter {
+  organizationId String   @map("organization_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  businessDate   DateTime @map("business_date") @db.Date
+  lastNumber     Int      @map("last_number")
+  branch         Branch   @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+
+  @@id([branchId, businessDate])
+  @@map("order_counters")
+}
+
+/// Pedido tomado en una sucursal.
+model Order {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  organizationId  String      @map("organization_id") @db.Uuid
+  branchId        String      @map("branch_id") @db.Uuid
+  /// Número visible del día en la sucursal (#1, #2…).
+  number          Int
+  /// Día del pedido en la zona horaria del local.
+  businessDate    DateTime    @map("business_date") @db.Date
+  type            OrderType
+  status          OrderStatus @default(RECEIVED)
+  /// Mesa o identificador libre ("Mesa 4", "Barra").
+  tableLabel      String?     @map("table_label") @db.VarChar(30)
+  /// Contacto opcional para llamar al cliente. El módulo de clientes llegará después.
+  contactName     String?     @map("contact_name") @db.VarChar(120)
+  contactPhone    String?     @map("contact_phone") @db.VarChar(20)
+  notes           String?     @db.VarChar(500)
+  subtotal        Int
+  total           Int
+  /// Clave enviada por el cliente (Idempotency-Key): un reintento devuelve el mismo pedido.
+  idempotencyKey  String      @map("idempotency_key") @db.VarChar(100)
+  /// SHA-256 de la petición original: la misma clave con otro contenido se rechaza.
+  requestHash     String      @map("request_hash") @db.VarChar(64)
+  createdByUserId String?     @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// Llave compuesta: solo sucursales del mismo local.
+  branch          Branch      @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  createdBy       User?       @relation("OrderCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  items           OrderItem[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@unique([branchId, businessDate, number])
+  @@unique([organizationId, id])
+  /// Listado de pedidos de una sucursal, del más reciente al más antiguo.
+  @@index([organizationId, branchId, id])
+  @@map("orders")
+}
+
+/// Línea del pedido, con copia del nombre y del precio al momento de la venta.
+model OrderItem {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  orderId        String              @map("order_id") @db.Uuid
+  /// Producto vendido. Restrict: un producto vendido no se borra, se archiva.
+  productId      String              @map("product_id") @db.Uuid
+  productName    String              @map("product_name") @db.VarChar(120)
+  /// Precio unitario cobrado (el de la sucursal, o el base).
+  unitPrice      Int                 @map("unit_price")
+  /// Suma de lo que agregan las opciones elegidas, por unidad.
+  optionsPrice   Int                 @map("options_price")
+  quantity       Int
+  /// (unitPrice + optionsPrice) × quantity.
+  lineTotal      Int                 @map("line_total")
+  notes          String?             @db.VarChar(200)
+  /// Orden de la línea dentro del pedido.
+  position       Int
+  order          Order               @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+  product        Product             @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  modifiers      OrderItemModifier[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, orderId])
+  @@index([organizationId, productId])
+  @@map("order_items")
+}
+
+/// Opción elegida en una línea, con copia de los nombres y del precio adicional.
+model OrderItemModifier {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  orderItemId    String         @map("order_item_id") @db.Uuid
+  /// Restrict: una opción vendida no se borra, se archiva.
+  optionId       String         @map("option_id") @db.Uuid
+  groupName      String         @map("group_name") @db.VarChar(80)
+  optionName     String         @map("option_name") @db.VarChar(80)
+  priceDelta     Int            @map("price_delta")
+  /// Orden de la opción dentro de la línea (el del menú: grupo y opción).
+  position       Int
+  item           OrderItem      @relation(fields: [organizationId, orderItemId], references: [organizationId, id], onDelete: Cascade)
+  option         ModifierOption @relation(fields: [organizationId, optionId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, orderItemId])
+  @@index([organizationId, optionId])
+  @@map("order_item_modifiers")
 }
