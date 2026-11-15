@@ -12,10 +12,10 @@ import { AuditService } from './audit.service.js';
 export class AuditController {
   constructor(private readonly audit: AuditService) {}
 
-  /** Registro de actividad del local. */
+  /** Registro de actividad del local, con filtros por área, persona y día. */
   @Get()
   @RequirePermission(PERMISSIONS.AUDIT_VIEW)
   list(@CurrentTenant() tenant: Tenant, @Query({ schema: listAuditLogsQuery }) query: ListAuditLogsQuery) {
-    return this.audit.list(tenant.organizationId, query);
+    return this.audit.list(tenant.organizationId, tenant.organization.timezone, query);
   }
 }

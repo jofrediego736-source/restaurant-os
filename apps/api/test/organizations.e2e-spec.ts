@@ -186,6 +186,34 @@ describe('Locales: aislamiento, permisos y auditoría (e2e)', () => {
       expect(firstIds.at(-1) > secondIds[0]).toBe(true);
     });
 
+    it('filtra por área, persona y día (en la zona horaria del local)', async () => {
+      const cashier = await prisma.user.findUniqueOrThrow({ where: { email: emailFor('cashier') } });
+      // Marzo en Santiago es UTC-3: 02:00 UTC del 10 todavía es el 9 a las 23:00.
+      await prisma.auditLog.createMany({
+        data: [
+          { organizationId: orgA, action: 'product.updated', actorUserId: cashier.id, entityId: 'f1', createdAt: new Date('2026-03-10T12:00:00Z') },
+          { organizationId: orgA, action: 'payment.voided', entityId: 'f2', createdAt: new Date('2026-03-10T02:00:00Z') },
+          { organizationId: orgA, action: 'branch_product.updated', entityId: 'f3', createdAt: new Date('2026-03-11T12:00:00Z') },
+          { organizationId: orgA, action: 'branch.updated', entityId: 'f4', createdAt: new Date('2026-03-10T15:00:00Z') },
+        ],
+      });
+      const entities = async (query: string) => {
+        const res = await http().get(`/orgs/${orgA}/audit-logs?limit=100&${query}`).set('Cookie', ownerA).expect(200);
+        return (res.body.items as { entityId: string | null }[]).map((item) => item.entityId).filter((id) => id?.startsWith('f')).sort();
+      };
+
+      expect(await entities('area=catalog')).toEqual(['f1', 'f3']); // "branch." no se cuela en catálogo.
+      expect(await entities('area=branches')).toEqual(['f4']);
+      expect(await entities('date=2026-03-10')).toEqual(['f1', 'f4']);
+      expect(await entities('date=2026-03-09&area=payments')).toEqual(['f2']);
+      expect(await entities(`actorUserId=${cashier.id}&date=2026-03-10`)).toEqual(['f1']);
+      expect(await entities('date=2026-03-12')).toEqual([]);
+
+      await http().get(`/orgs/${orgA}/audit-logs?area=ventas`).set('Cookie', ownerA).expect(400);
+      await http().get(`/orgs/${orgA}/audit-logs?actorUserId=juan`).set('Cookie', ownerA).expect(400);
+      await http().get(`/orgs/${orgA}/audit-logs?date=10-03-2026`).set('Cookie', ownerA).expect(400);
+    });
+
     it('valida los parámetros de paginación (400)', async () => {
       await http().get(`/orgs/${orgA}/audit-logs?limit=500`).set('Cookie', ownerA).expect(400);
       await http().get(`/orgs/${orgA}/audit-logs?before=no-es-uuid`).set('Cookie', ownerA).expect(400);

@@ -285,3 +285,21 @@ export type Role = {
 };
 
 export type PermissionInfo = { key: string; description: string };
+
+// ─── Seguridad y actividad ──────────────────────────────────────────────────
+
+export type MfaStatus = { enabled: boolean; remainingRecoveryCodes: number };
+/** POST /auth/mfa/enroll: clave (base32) y enlace otpauth:// para la app autenticadora. */
+export type MfaEnrollment = { secret: string; uri: string };
+export type RecoveryCodes = { recoveryCodes: string[] };
+
+export type AuditEntry = {
+  id: string;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  changes: { before?: Record<string, unknown>; after?: Record<string, unknown> } | null;
+  ipAddress: string | null;
+  createdAt: string;
+  actor: { id: string; name: string } | null;
+};

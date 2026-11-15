@@ -82,22 +82,57 @@ export class MfaController {
     return this.auth.me(userId);
   }
 
-  /** Reemplaza los códigos de recuperación por 10 nuevos (los anteriores dejan de servir). */
+  /**
+   * Reemplaza los códigos de recuperación por 10 nuevos (los anteriores dejan de servir).
+   * Exige un código vigente: una sesión abierta en un equipo ajeno no basta.
+   */
   @Authenticate({ mfa: true })
   @Post('recovery-codes')
   @HttpCode(HttpStatus.OK)
-  async regenerateRecoveryCodes(@CurrentUser() user: AuthUser, @Ip() ip: string) {
+  @Throttle({ default: { limit: 20, ttl: FIFTEEN_MINUTES } })
+  async regenerateRecoveryCodes(
+    @CurrentUser() user: AuthUser,
+    @Body({ schema: mfaVerifySchema }) body: MfaVerifyInput,
+    @Ip() ip: string,
+  ) {
+    await this.assertSecondFactor(user.id, body, ip);
     const recoveryCodes = await this.mfa.generateRecoveryCodes(user.id);
     await this.audit.record({ action: 'auth.mfa_recovery_codes_regenerated', actorUserId: user.id, ipAddress: ip });
     return { recoveryCodes };
   }
 
-  /** Desactiva el segundo factor y borra los códigos de recuperación. */
+  /**
+   * Desactiva el segundo factor y borra los códigos de recuperación. Exige un código vigente:
+   * sin el celular (o un código de recuperación), una sesión abierta no puede quitarlo.
+   */
   @Authenticate({ mfa: true })
   @Delete()
   @HttpCode(HttpStatus.NO_CONTENT)
-  async disable(@CurrentUser() user: AuthUser, @Ip() ip: string): Promise<void> {
+  @Throttle({ default: { limit: 20, ttl: FIFTEEN_MINUTES } })
+  async disable(
+    @CurrentUser() user: AuthUser,
+    @Body({ schema: mfaVerifySchema }) body: MfaVerifyInput,
+    @Ip() ip: string,
+  ): Promise<void> {
+    await this.assertSecondFactor(user.id, body, ip);
     await this.mfa.disable(user.id);
     await this.audit.record({ action: 'auth.mfa_disabled', actorUserId: user.id, ipAddress: ip });
+  }
+
+  /**
+   * Confirma que quien actúa tiene el segundo factor ahora (código de la app o de recuperación).
+   * Cada código sirve una vez y los errores cuentan para el bloqueo de la cuenta.
+   */
+  private async assertSecondFactor(userId: string, body: MfaVerifyInput, ip: string): Promise<void> {
+    const valid =
+      body.code !== undefined
+        ? await this.mfa.verifyTotp(userId, body.code)
+        : await this.mfa.verifyRecoveryCode(userId, body.recoveryCode ?? '');
+    if (!valid) {
+      throw badRequest('INVALID_MFA_CODE', 'El código no es válido o ya fue usado');
+    }
+    if (body.recoveryCode !== undefined) {
+      await this.audit.record({ action: 'auth.mfa_recovery_code_used', actorUserId: userId, ipAddress: ip });
+    }
   }
 }

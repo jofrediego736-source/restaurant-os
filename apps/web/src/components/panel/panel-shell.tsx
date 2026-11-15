@@ -27,7 +27,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { label: "Pedidos", path: "pedidos", anyOf: ["orders.view"] },
   { label: "Caja", path: "caja", anyOf: ["cash.operate", "cash.view"] },
   { label: "Catálogo", path: "catalogo", anyOf: ["catalog.manage", "catalog.availability"] },
-  { label: "Ajustes", path: "ajustes", anyOf: ["branches.manage", "payment_methods.manage", "members.manage", "roles.manage"] },
+  { label: "Ajustes", path: "ajustes", anyOf: ["branches.manage", "payment_methods.manage", "members.manage", "roles.manage", "audit.view"] },
 ];
 
 /** El local de la URL, si la persona pertenece a él. */
@@ -67,7 +67,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
           <p className="text-xs text-slate-500">{organization.role.name}</p>
         </div>
         <nav aria-label="Secciones del panel" className="px-3 pb-4">
-          <ul className="flex gap-1 md:flex-col">
+          <ul className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
             {items.map((item) => {
               const href = item.path ? `${base}/${item.path}` : base;
               const active = item.path ? pathname.startsWith(href) : pathname === base;
@@ -76,7 +76,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
                   <Link
                     href={href}
                     aria-current={active ? "page" : undefined}
-                    className={`block rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-brand-soft text-brand" : "text-slate-700 hover:bg-slate-100"}`}
+                    className={`block rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap ${active ? "bg-brand-soft text-brand" : "text-slate-700 hover:bg-slate-100"}`}
                   >
                     {item.label}
                   </Link>
@@ -93,7 +93,13 @@ export function PanelShell({ children }: { children: ReactNode }) {
               Cambiar de local
             </Link>
           )}
-          <span className="hidden text-sm text-slate-600 sm:inline">{me.name}</span>
+          <Link
+            href={`${base}/cuenta`}
+            aria-current={pathname === `${base}/cuenta` ? "page" : undefined}
+            className="text-sm font-medium text-slate-700 hover:text-brand"
+          >
+            <span className="hidden sm:inline">{me.name} · </span>Mi cuenta
+          </Link>
           <SignOutButton />
         </header>
         <main className="flex-1 p-5 md:p-8">{children}</main>

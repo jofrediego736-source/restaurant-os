@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
+import { dayRange } from '../orders/business-date.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AUDIT_AREA_PREFIXES, type ListAuditLogsQuery } from './audit.schemas.js';
 
 /** Acciones auditadas. Se agregan aquí a medida que cada módulo registra las suyas. */
 export type AuditAction =
@@ -111,9 +113,16 @@ export class AuditService {
   }
 
   /** Actividad de un local, de la más reciente a la más antigua, paginada por cursor (`before` = id). */
-  async list(organizationId: string, { limit, before }: { limit: number; before?: string }) {
+  async list(organizationId: string, timeZone: string, { limit, before, area, actorUserId, date }: ListAuditLogsQuery) {
+    const day = date ? dayRange(date, timeZone) : null;
     const rows = await this.prisma.auditLog.findMany({
-      where: { organizationId, ...(before && { id: { lt: before } }) },
+      where: {
+        organizationId,
+        ...(before && { id: { lt: before } }),
+        ...(area && { OR: AUDIT_AREA_PREFIXES[area].map((prefix) => ({ action: { startsWith: prefix } })) }),
+        ...(actorUserId && { actorUserId }),
+        ...(day && { createdAt: { gte: day.start, lt: day.end } }),
+      },
       orderBy: { id: 'desc' },
       take: limit + 1,
       select: {

@@ -166,13 +166,27 @@ describe('Segundo factor TOTP (e2e)', () => {
     const fourth = await signIn('ana');
     await http().post('/auth/mfa/verify').set('Cookie', fourth.cookie).send({ recoveryCode: recoveryCodes[0] }).expect(401);
 
-    // Regenerar códigos: los anteriores dejan de servir.
-    const regenerated = await http().post('/auth/mfa/recovery-codes').set('Cookie', signedIn).expect(200);
-    expect((regenerated.body as { recoveryCodes: string[] }).recoveryCodes).toHaveLength(10);
+    // Regenerar códigos exige un código vigente: sin él o con uno erróneo, 400 y nada cambia.
+    await http().post('/auth/mfa/recovery-codes').set('Cookie', signedIn).send({}).expect(400);
+    const wrongRegen = await http().post('/auth/mfa/recovery-codes').set('Cookie', signedIn).send({ code: totp(secret, 5) });
+    expect(wrongRegen.status).toBe(400);
+    expect(wrongRegen.body.code).toBe('INVALID_MFA_CODE');
+    expect((await http().get('/auth/mfa').set('Cookie', signedIn)).body.remainingRecoveryCodes).toBe(9);
+
+    // Con un código de la app que no se haya usado: los códigos anteriores dejan de servir.
+    const regenerated = await http()
+      .post('/auth/mfa/recovery-codes')
+      .set('Cookie', signedIn)
+      .send({ code: totp(secret, 1) })
+      .expect(200);
+    const newCodes = (regenerated.body as { recoveryCodes: string[] }).recoveryCodes;
+    expect(newCodes).toHaveLength(10);
     await http().post('/auth/mfa/verify').set('Cookie', fourth.cookie).send({ recoveryCode: recoveryCodes[1] }).expect(401);
 
-    // Desactivar: inicio de sesión 5 vuelve a entregar la cuenta directamente.
-    await http().delete('/auth/mfa').set('Cookie', signedIn).expect(204);
+    // Desactivar también exige un código; aquí, uno de recuperación nuevo. Luego, inicio de
+    // sesión 5 vuelve a entregar la cuenta directamente.
+    await http().delete('/auth/mfa').set('Cookie', signedIn).send({}).expect(400);
+    await http().delete('/auth/mfa').set('Cookie', signedIn).send({ recoveryCode: newCodes[0] }).expect(204);
     expect(await prisma.mfaAuthenticator.count({ where: { userId: user.id } })).toBe(0);
     expect(await prisma.mfaRecoveryCode.count({ where: { userId: user.id } })).toBe(0);
     const fifth = await signIn('ana');
@@ -185,7 +199,8 @@ describe('Segundo factor TOTP (e2e)', () => {
     expect(actions.map((a) => a.action).sort((a, b) => a.localeCompare(b))).toEqual([
       'auth.mfa_disabled',
       'auth.mfa_enabled',
-      'auth.mfa_recovery_code_used',
+      'auth.mfa_recovery_code_used', // Al ingresar (sesión 3).
+      'auth.mfa_recovery_code_used', // Al desactivar.
       'auth.mfa_recovery_codes_regenerated',
     ]);
   });

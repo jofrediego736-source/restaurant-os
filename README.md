@@ -137,6 +137,8 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | `/panel/[local]/ajustes/medios-de-pago` | Ajustes → Medios de pago (`payment_methods.manage`): crear, editar, ordenar, archivar, eliminar si nunca se usó |
 | `/panel/[local]/ajustes/personal` | Ajustes → Personal (`members.manage`): equipo, rol, sucursales, suspender; invitar y revocar invitaciones |
 | `/panel/[local]/ajustes/roles` | Ajustes → Roles (`roles.manage`): crear, editar permisos y eliminar; el Dueño solo se ve |
+| `/panel/[local]/ajustes/actividad` | Ajustes → Actividad (`audit.view`): quién hizo qué y cuándo, con lo que cambió; filtros por área, persona y día |
+| `/panel/[local]/cuenta` | Mi cuenta: segundo factor de la propia cuenta (cualquier persona) |
 | `/invitacion/[enlace]` | Pública: aceptar una invitación (cuenta nueva con nombre y contraseña, o ingresando con la cuenta existente) |
 | `/panel/[local]/catalogo` | Catálogo (`catalog.manage`): categorías y productos, con sus grupos de opciones |
 | `/panel/[local]/catalogo/opciones` | Grupos de opciones (Tamaño, Agregados…) y sus opciones |
@@ -179,6 +181,11 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
   enviarlo por WhatsApp o correo; Restaurant OS aún no envía correos. Quien ya tiene cuenta ingresa
   con `/ingresar?volver=/invitacion/…` y vuelve a la invitación; `volver` solo acepta rutas de esta
   misma web (nunca otro dominio).
+- **Segundo factor** (Mi cuenta): en el celular, el botón "Agregar a mi app autenticadora" abre la
+  app con el enlace `otpauth://` (no se puede escanear la propia pantalla); en pantallas anchas va
+  primero el código QR, que se dibuja en el navegador con `qrcode` (la clave no sale del equipo).
+  La clave también se puede copiar e ingresar a mano. Los códigos de recuperación se muestran una
+  vez, para copiarlos o descargarlos en `.txt`.
 - **Roles**: los permisos se agrupan por área; los que la persona no tiene aparecen deshabilitados
   (la API rechaza otorgarlos con `PERMISSION_ESCALATION`).
 - Pruebas: `pnpm --filter web test` (Vitest, lógica sin navegador).
@@ -197,11 +204,11 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | POST | `/auth/mfa/enroll` | Inicia la activación: devuelve el enlace `otpauth://` para el QR (`409` si ya está activo) |
 | POST | `/auth/mfa/confirm` | Activa con un primer código `{ code }`; devuelve 10 códigos de recuperación (se muestran una vez) |
 | POST | `/auth/mfa/verify` | Público. Completa un inicio de sesión pendiente con `{ code }` o `{ recoveryCode }` |
-| POST | `/auth/mfa/recovery-codes` | Reemplaza los códigos de recuperación (exige sesión verificada con segundo factor) |
-| DELETE | `/auth/mfa` | Desactiva el segundo factor (exige sesión verificada con segundo factor) |
+| POST | `/auth/mfa/recovery-codes` | Reemplaza los códigos de recuperación. Exige sesión verificada con segundo factor **y** un código vigente `{ code }` o `{ recoveryCode }` (`400 INVALID_MFA_CODE` si no sirve) |
+| DELETE | `/auth/mfa` | Desactiva el segundo factor. Exige sesión verificada **y** un código vigente `{ code }` o `{ recoveryCode }`: una sesión abierta en un equipo ajeno no basta |
 | GET | `/orgs/:organizationId` | Datos del local (zona horaria, moneda), más el rol y los permisos del usuario |
 | PATCH | `/orgs/:organizationId` | Cambia nombre, zona horaria o moneda (`organization.manage`) |
-| GET | `/orgs/:organizationId/audit-logs` | Registro de actividad del local, paginado (`audit.view`) |
+| GET | `/orgs/:organizationId/audit-logs` | Registro de actividad del local, paginado (`audit.view`). Filtros: `area` (`catalog`, `orders`, `payments`, `cash`, `team`, `branches`, `organization`), `actorUserId`, `date` (AAAA-MM-DD en la zona horaria del local, incluidos los días con cambio de hora) |
 | GET | `/orgs/:organizationId/branches` | Sucursales a las que el usuario tiene acceso |
 | POST | `/orgs/:organizationId/branches` | Crea una sucursal (`branches.manage`) |
 | GET | `/orgs/:organizationId/branches/:branchId` | Detalle de una sucursal |
