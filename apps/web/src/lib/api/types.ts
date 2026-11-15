@@ -36,3 +36,44 @@ export type Branch = {
   isActive: boolean;
   acceptingOrders: boolean;
 };
+
+// ─── Catálogo ───────────────────────────────────────────────────────────────
+
+export type Category = {
+  id: string;
+  name: string;
+  description: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  productCount: number;
+};
+
+/** Producto en la lista (GET /catalog/products). */
+export type ProductSummary = {
+  id: string;
+  categoryId: string;
+  name: string;
+  description: string | null;
+  price: number;
+  sku: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  modifierGroupIds: string[];
+};
+
+export type ModifierOption = {
+  id: string;
+  name: string;
+  priceDelta: number;
+  isActive: boolean;
+  sortOrder: number;
+};
+
+export type ModifierGroup = {
+  id: string;
+  name: string;
+  minSelect: number;
+  maxSelect: number;
+  productCount: number;
+  options: ModifierOption[];
+};

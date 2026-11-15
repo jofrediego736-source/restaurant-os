@@ -5,6 +5,7 @@ import { useParams, usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import type { MyOrganization } from "@/lib/api/types";
+import { canAny } from "@/lib/permissions";
 import { useSession } from "./session-provider";
 import { SignOutButton } from "./sign-out-button";
 
@@ -12,15 +13,18 @@ type NavItem = {
   label: string;
   /** Ruta dentro del local ("" = inicio). */
   path: string;
-  /** Permiso que exige la sección; sin permiso, no aparece en el menú. */
-  permission?: string;
+  /** Permisos de los que basta tener uno; sin ninguno, la sección no aparece en el menú. */
+  anyOf?: readonly string[];
 };
 
 /**
  * Secciones del panel. Solo se agregan las que ya existen: cada tarea suma la suya
  * (catálogo, punto de venta, caja, administración…).
  */
-const NAV_ITEMS: readonly NavItem[] = [{ label: "Inicio", path: "" }];
+const NAV_ITEMS: readonly NavItem[] = [
+  { label: "Inicio", path: "" },
+  { label: "Catálogo", path: "catalogo", anyOf: ["catalog.manage"] },
+];
 
 /** El local de la URL, si la persona pertenece a él. */
 export function useCurrentOrganization(): MyOrganization | undefined {
@@ -48,9 +52,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
   }
 
   const base = `/panel/${organization.id}`;
-  const items = NAV_ITEMS.filter(
-    (item) => !item.permission || organization.role.isSystem || organization.permissions.includes(item.permission),
-  );
+  const items = NAV_ITEMS.filter((item) => !item.anyOf || canAny(organization, item.anyOf));
 
   return (
     <div className="flex flex-1 flex-col md:flex-row">

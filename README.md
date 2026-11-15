@@ -130,6 +130,8 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | `/registro` | Registrar un local nuevo (con su Dueño) |
 | `/panel` | Elegir el local, si la persona trabaja en varios |
 | `/panel/[local]` | Panel del local: el menú muestra solo las secciones que la persona puede usar |
+| `/panel/[local]/catalogo` | Catálogo (`catalog.manage`): categorías y productos, con sus grupos de opciones |
+| `/panel/[local]/catalogo/opciones` | Grupos de opciones (Tamaño, Agregados…) y sus opciones |
 
 - **El navegador solo habla con la web.** `src/app/api/[...path]/route.ts` reenvía `/api/*` a la
   API (`API_URL`, por defecto `http://localhost:3001`): la cookie de sesión sigue siendo HttpOnly
