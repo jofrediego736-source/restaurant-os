@@ -95,6 +95,7 @@ Todos los comandos se ejecutan desde la raíz del proyecto (`restaurant-os/`).
 cp .env.example .env        # luego edita .env y cambia POSTGRES_PASSWORD
                             # (genera una con: openssl rand -hex 24)
                             # y MFA_ENCRYPTION_KEY (genera una con: openssl rand -base64 48)
+                            # WEB_ORIGIN y TRUST_PROXY ya traen el valor para desarrollo
 
 # 2. Dependencias (también genera el cliente de Prisma)
 pnpm install
@@ -117,6 +118,32 @@ Comprobar que la API se conecta a la base de datos:
 ```bash
 curl http://localhost:3001/health   # {"status":"ok","database":"up"}
 ```
+
+## Panel web (apps/web)
+
+Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web corriendo
+(`pnpm dev:api` y `pnpm dev:web`), el panel está en http://localhost:3000.
+
+| Ruta | Pantalla |
+|---|---|
+| `/ingresar` | Inicio de sesión, con el paso del código del segundo factor si la cuenta lo tiene |
+| `/registro` | Registrar un local nuevo (con su Dueño) |
+| `/panel` | Elegir el local, si la persona trabaja en varios |
+| `/panel/[local]` | Panel del local: el menú muestra solo las secciones que la persona puede usar |
+
+- **El navegador solo habla con la web.** `src/app/api/[...path]/route.ts` reenvía `/api/*` a la
+  API (`API_URL`, por defecto `http://localhost:3001`): la cookie de sesión sigue siendo HttpOnly
+  y la API no necesita CORS. Se usa un Route Handler, y no `rewrites`, porque los rewrites de
+  Next.js no envían la IP del navegador (`X-Forwarded-For`); sin ella, el límite de intentos y la
+  auditoría verían a todo el personal con la IP del servidor web.
+- Solo se reenvían las cabeceras necesarias (`src/lib/api/forwarding.ts`), nunca todas.
+- La API acepta esas peticiones con `WEB_ORIGIN` (protección CSRF) y toma la IP del navegador
+  con `TRUST_PROXY=1`. Ver `.env.example`.
+- `src/proxy.ts` manda a `/ingresar` a quien entra al panel sin cookie de sesión; la verificación
+  real la hace la API en cada petición.
+- La cookie `__Host-sid` es `Secure`. Chrome y Firefox la aceptan en `http://localhost`; si otro
+  navegador no mantiene la sesión en desarrollo, usa uno de esos.
+- Pruebas: `pnpm --filter web test` (Vitest, lógica sin navegador).
 
 ## Endpoints
 

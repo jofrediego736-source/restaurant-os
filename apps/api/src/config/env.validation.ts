@@ -8,7 +8,21 @@ export type EnvironmentVariables = {
   PORT: number;
   /** Llave con que se cifran los secretos TOTP en la base de datos (AES-256-GCM). */
   MFA_ENCRYPTION_KEY: string;
+  /**
+   * Origen del panel web (p. ej. http://localhost:3000). Sus peticiones llegan reenviadas por la
+   * web y la protección CSRF de la API debe aceptarlas. Opcional: sin ella, solo el propio origen.
+   */
+  WEB_ORIGIN: string | undefined;
+  /**
+   * Cuántos intermediarios de confianza (la web, un balanceador) hay delante de la API. Con 1, la
+   * API toma la IP del navegador de la cabecera X-Forwarded-For. 0 (por defecto) = no confiar en
+   * esa cabecera: así nadie puede falsear su IP llamando a la API directamente.
+   */
+  TRUST_PROXY: number;
 };
+
+/** Máximo de intermediarios de confianza (más que esto suele ser un error de configuración). */
+const MAX_TRUST_PROXY = 5;
 
 /** Largo mínimo de MFA_ENCRYPTION_KEY, el que exige @nestjs/authentication para una llave en texto. */
 export const MFA_KEY_MIN_LENGTH = 32;
@@ -45,6 +59,18 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
     errors.push(`MFA_ENCRYPTION_KEY debe tener al menos ${MFA_KEY_MIN_LENGTH} caracteres`);
   }
 
+  const webOrigin = config.WEB_ORIGIN;
+  if (webOrigin !== undefined && webOrigin !== '') {
+    if (typeof webOrigin !== 'string' || !isOrigin(webOrigin)) {
+      errors.push('WEB_ORIGIN debe ser un origen como http://localhost:3000 (protocolo, dominio y puerto, sin ruta)');
+    }
+  }
+
+  const trustProxy = Number(config.TRUST_PROXY ?? 0);
+  if (!Number.isInteger(trustProxy) || trustProxy < 0 || trustProxy > MAX_TRUST_PROXY) {
+    errors.push(`TRUST_PROXY debe ser un número entero entre 0 y ${MAX_TRUST_PROXY}`);
+  }
+
   if (errors.length > 0) {
     throw new Error(`Variables de entorno inválidas:\n- ${errors.join('\n- ')}`);
   }
@@ -54,5 +80,17 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
     DATABASE_URL: databaseUrl as string,
     PORT: port,
     MFA_ENCRYPTION_KEY: mfaKey as string,
+    WEB_ORIGIN: typeof webOrigin === 'string' && webOrigin !== '' ? webOrigin : undefined,
+    TRUST_PROXY: trustProxy,
   };
+}
+
+/** true si el valor es exactamente un origen (sin ruta, consulta ni barra final). */
+function isOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value;
+  } catch {
+    return false;
+  }
 }
