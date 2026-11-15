@@ -183,3 +183,59 @@ export type ClosedSessionSummary = CashSessionSummary & {
   expectedCash?: number;
   difference?: number;
 };
+
+// ─── Pedidos ────────────────────────────────────────────────────────────────
+
+export type OrderStatus = "RECEIVED" | "PREPARING" | "READY" | "COMPLETED" | "CANCELLED";
+export type OrderPaymentStatus = "UNPAID" | "PARTIAL" | "PAID";
+export type OrderType = "DINE_IN" | "TAKEAWAY";
+
+/** Pedido en la lista (GET /orders). */
+export type OrderSummary = {
+  id: string;
+  number: number;
+  businessDate: string;
+  type: OrderType;
+  status: OrderStatus;
+  tableLabel: string | null;
+  contactName: string | null;
+  total: number;
+  paidAmount: number;
+  paymentStatus: OrderPaymentStatus;
+  itemCount: number;
+  createdAt: string;
+};
+
+type Person = { id: string; name: string } | null;
+
+/** Detalle de un pedido (GET /orders/:id y respuesta de avanzar, cancelar, cobrar o anular). */
+export type OrderDetail = Omit<OrderSummary, "itemCount"> & {
+  contactPhone: string | null;
+  notes: string | null;
+  subtotal: number;
+  balance: number;
+  createdBy: Person;
+  items: {
+    id: string;
+    productName: string;
+    quantity: number;
+    lineTotal: number;
+    notes: string | null;
+    modifiers: { optionId: string; groupName: string; optionName: string; priceDelta: number }[];
+  }[];
+  payments: {
+    id: string;
+    method: { id: string; name: string; kind: PaymentMethodKind };
+    amount: number;
+    tipAmount: number;
+    change: number | null;
+    reference: string | null;
+    cashSessionId: string | null;
+    receivedBy: Person;
+    createdAt: string;
+    voidedAt: string | null;
+    voidReason: string | null;
+    voidedBy: Person;
+  }[];
+  history: { fromStatus: OrderStatus | null; toStatus: OrderStatus; reason: string | null; changedBy: Person; createdAt: string }[];
+};

@@ -359,6 +359,38 @@ describe('Pedidos (e2e)', () => {
       expect(otherDay.body.items).toEqual([]);
     });
 
+    it('filtra por varios estados y por estado de pago, en la base de datos', async () => {
+      const all = await http().get(orders(principal)).query({ limit: 100 }).set('Cookie', cookA).expect(200);
+      const [partial, paid, unpaid, preparing] = all.body.items as { id: string; total: number }[];
+      // Pagos simulados directo en la columna: aquí se prueba el filtro, no el flujo de cobro.
+      await prisma.order.update({ where: { id: partial.id }, data: { paidAmount: 1 } });
+      await prisma.order.update({ where: { id: paid.id }, data: { paidAmount: paid.total } });
+      await prisma.order.update({ where: { id: preparing.id }, data: { status: 'PREPARING' } });
+
+      const ids = async (query: Record<string, string>) => {
+        const res = await http().get(orders(principal)).query({ limit: 100, ...query }).set('Cookie', cookA).expect(200);
+        return (res.body.items as { id: string; paymentStatus: string }[]).map((item) => item.id);
+      };
+      expect(await ids({ payment: 'PARTIAL' })).toEqual([partial.id]);
+      expect(await ids({ payment: 'PAID' })).toEqual([paid.id]);
+      const unpaidIds = await ids({ payment: 'UNPAID' });
+      expect(unpaidIds).toContain(unpaid.id);
+      expect(unpaidIds).not.toContain(partial.id);
+      expect(unpaidIds).not.toContain(paid.id);
+
+      expect(await ids({ status: 'PREPARING' })).toEqual([preparing.id]);
+      const active = await ids({ status: 'RECEIVED, PREPARING,READY' });
+      expect(active).toHaveLength(all.body.items.length);
+      expect(await ids({ status: 'PREPARING', payment: 'PAID' })).toEqual([]);
+
+      await http().get(orders(principal)).query({ status: 'RECEIVED,LISTO' }).set('Cookie', cookA).expect(400);
+      await http().get(orders(principal)).query({ payment: 'DEBE' }).set('Cookie', cookA).expect(400);
+
+      // Se deja todo como estaba para las demás pruebas.
+      await prisma.order.updateMany({ where: { id: { in: [partial.id, paid.id] } }, data: { paidAmount: 0 } });
+      await prisma.order.update({ where: { id: preparing.id }, data: { status: 'RECEIVED' } });
+    });
+
     it('Cocina ve pedidos pero no los toma; cada quien solo ve sus sucursales; otro local, nada', async () => {
       const body = { type: 'TAKEAWAY', items: [{ productId: bebida, quantity: 1 }] };
       const denied = await http().post(orders(principal)).set('Cookie', cookA).set('Idempotency-Key', idem()).send(body);

@@ -53,10 +53,17 @@ export const createOrderSchema = z.object({
   notes: optionalText(500, 'La nota del pedido'),
 });
 
+const ORDER_STATUSES = ['RECEIVED', 'PREPARING', 'READY', 'COMPLETED', 'CANCELLED'] as const;
+
 export const listOrdersQuery = z.object({
+  /** Uno o varios estados separados por coma, p. ej. "RECEIVED,PREPARING,READY" (los activos). */
   status: z
-    .enum(['RECEIVED', 'PREPARING', 'READY', 'COMPLETED', 'CANCELLED'], { error: 'Estado desconocido' })
+    .string()
+    .transform((value) => [...new Set(value.split(',').map((part) => part.trim()))])
+    .pipe(z.array(z.enum(ORDER_STATUSES, { error: 'Estado desconocido' })).min(1, { error: 'Indica al menos un estado' }))
     .optional(),
+  /** Estado de pago: sin pagar, pago parcial o pagado (igual que paymentStatus en la respuesta). */
+  payment: z.enum(['UNPAID', 'PARTIAL', 'PAID'], { error: 'payment debe ser UNPAID, PARTIAL o PAID' }).optional(),
   /** Día del pedido (zona horaria del local), formato AAAA-MM-DD. */
   date: z
     .string()

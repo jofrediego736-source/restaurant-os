@@ -131,6 +131,8 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | `/panel` | Elegir el local, si la persona trabaja en varios |
 | `/panel/[local]` | Panel del local: el menú muestra solo las secciones que la persona puede usar |
 | `/panel/[local]/vender` | Punto de venta (`orders.create`): se adapta a celular, tablet (vertical u horizontal) y computador |
+| `/panel/[local]/pedidos` | Pedidos (`orders.view`): filtros, detalle, avanzar estado, cobrar, anular pagos y cancelar |
+| `/panel/[local]/caja` | Caja (`cash.operate` o `cash.view`): turnos, movimientos y cierre |
 | `/panel/[local]/catalogo` | Catálogo (`catalog.manage`): categorías y productos, con sus grupos de opciones |
 | `/panel/[local]/catalogo/opciones` | Grupos de opciones (Tamaño, Agregados…) y sus opciones |
 | `/panel/[local]/catalogo/sucursal` | Por sucursal: precio propio (`catalog.manage`) y agotados (`catalog.availability`); quien solo marca agotados entra directo aquí |
@@ -159,6 +161,12 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
   con motivo, y cierre con el efectivo contado. Cierre ciego: lo esperado y los totales solo los ve
   quien tiene `cash.view`; el cajero ve la diferencia al cerrar. Con `cash_registers.manage` se
   agregan, archivan y reactivan cajas. Historial de los últimos 20 cierres.
+- **Pedidos** (`orders.view`): por defecto, los activos de hoy (recibidos, en preparación y listos).
+  Filtros de estado, pago y día; "hoy" es la fecha del navegador, que en el local coincide con el
+  día del negocio. En el detalle: avanzar al estado siguiente (`orders.update_status`), cobrar el
+  saldo con la misma ventana del punto de venta (`payments.create`), anular un pago con motivo
+  (`payments.void`) y cancelar con motivo (`orders.cancel`; con pagos vigentes, la API lo impide).
+  La lista se actualiza con el botón "Actualizar".
 - Pruebas: `pnpm --filter web test` (Vitest, lógica sin navegador).
 
 ## Endpoints
@@ -276,7 +284,7 @@ Pedidos que toma el personal (caja, mesa, teléfono). Rutas bajo
 |---|---|---|---|
 | POST | `/quote` | `orders.create` | `{ items }`: calcula el total sin crear el pedido |
 | POST | `/` | `orders.create` | Crea el pedido. Exige la cabecera `Idempotency-Key` |
-| GET | `/` | `orders.view` | Lista; filtros `status`, `date` (AAAA-MM-DD), `limit`, `before` |
+| GET | `/` | `orders.view` | Lista; filtros `status` (uno o varios separados por coma, p. ej. `RECEIVED,PREPARING,READY`), `payment` (`UNPAID`, `PARTIAL`, `PAID`), `date` (AAAA-MM-DD), `limit`, `before` |
 | GET | `/:orderId` | `orders.view` | Detalle con líneas, opciones e historial de estados |
 | POST | `/:orderId/status` | `orders.update_status` | `{ status }`: avanza al estado siguiente |
 | POST | `/:orderId/cancel` | `orders.cancel` | `{ reason }`: cancela con motivo obligatorio |

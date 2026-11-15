@@ -161,13 +161,14 @@ export class OrdersService {
   }
 
   /** Pedidos de la sucursal, del más reciente al más antiguo, paginados por cursor (`before` = id). */
-  async list(tenant: Tenant, branchId: string, { status, date, limit, before }: ListOrdersQuery) {
+  async list(tenant: Tenant, branchId: string, { status, payment, date, limit, before }: ListOrdersQuery) {
     await this.findAccessibleBranch(tenant, branchId);
     const rows = await this.prisma.order.findMany({
       where: {
         organizationId: tenant.organizationId,
         branchId,
-        ...(status && { status }),
+        ...(status && { status: { in: status } }),
+        ...(payment && this.paymentFilter(payment)),
         ...(date && { businessDate: toDateColumn(date) }),
         ...(before && { id: { lt: before } }),
       },
@@ -314,6 +315,22 @@ export class OrdersService {
       throw idempotencyKeyReused('pedido');
     }
     return orderResponse(existing);
+  }
+
+  /**
+   * Filtro por estado de pago en la base de datos, con la misma regla que paymentStatus():
+   * pagado si lo pagado cubre el total (incluye los de total $0); si no, parcial o sin pagar.
+   */
+  private paymentFilter(payment: 'UNPAID' | 'PARTIAL' | 'PAID'): Prisma.OrderWhereInput {
+    const total = this.prisma.order.fields.total;
+    switch (payment) {
+      case 'PAID':
+        return { paidAmount: { gte: total } };
+      case 'PARTIAL':
+        return { paidAmount: { gt: 0, lt: total } };
+      case 'UNPAID':
+        return { paidAmount: { equals: 0, lt: total } };
+    }
   }
 
   /** La sucursal, solo si es del local y el usuario tiene acceso a ella; si no, 404. */
