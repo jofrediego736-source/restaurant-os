@@ -129,10 +129,15 @@ describe('Sucursales y configuración del local (e2e)', () => {
       });
     });
 
-    it('normaliza la moneda a mayúsculas y rechaza códigos y zonas inválidas', async () => {
+    it('normaliza la moneda, no permite cambiarla y rechaza códigos y zonas inválidas', async () => {
       const ok = await http().patch(`/orgs/${orgA}`).set('Cookie', ownerA).send({ currency: 'clp' }).expect(200);
       expect(ok.body.currency).toBe('CLP');
       await http().patch(`/orgs/${orgA}`).set('Cookie', ownerA).send({ currency: 'ABC' }).expect(400);
+      // Una moneda real pero distinta: no se cambia (los montos son pesos enteros).
+      const usd = await http().patch(`/orgs/${orgA}`).set('Cookie', ownerA).send({ currency: 'USD' });
+      expect(usd.status).toBe(409);
+      expect(usd.body.code).toBe('CURRENCY_CHANGE_NOT_SUPPORTED');
+      expect((await prisma.organization.findUniqueOrThrow({ where: { id: orgA } })).currency).toBe('CLP');
       await http().patch(`/orgs/${orgA}`).set('Cookie', ownerA).send({ timezone: 'Marte/Base' }).expect(400);
       await http().patch(`/orgs/${orgA}`).set('Cookie', ownerA).send({}).expect(400);
     });

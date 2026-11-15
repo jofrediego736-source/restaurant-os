@@ -17,6 +17,7 @@ export function SettingsSection({ children }: { children: ReactNode }) {
   const tabs = organization
     ? [
         { label: "Sucursales", href: base, permission: "branches.manage" },
+        { label: "Local", href: `${base}/local`, permission: "organization.manage" },
         { label: "Medios de pago", href: `${base}/medios-de-pago`, permission: "payment_methods.manage" },
         { label: "Personal", href: `${base}/personal`, permission: "members.manage" },
         { label: "Roles", href: `${base}/roles`, permission: "roles.manage" },

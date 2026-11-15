@@ -336,3 +336,12 @@ export type SalesReport = {
   byBranch: { branchId: string; name: string; orders: number; sales: number }[];
   cash: { closedSessions: number; sessionsWithDifference: number; shortage: number; surplus: number; net: number };
 };
+
+/** GET /orgs/:id: datos del local (más el rol y los permisos de quien consulta). */
+export type OrganizationSettings = {
+  id: string;
+  name: string;
+  slug: string;
+  timezone: string;
+  currency: string;
+};

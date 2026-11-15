@@ -136,6 +136,7 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | `/panel/[local]/reportes` | Reportes (`reports.view`): ventas, cobros, productos, horas, sucursales y caja de un período; cada sección se descarga en CSV para Excel |
 | `/panel/[local]/caja` | Caja (`cash.operate` o `cash.view`): turnos, movimientos y cierre |
 | `/panel/[local]/ajustes` | Ajustes → Sucursales (`branches.manage`): crear, editar, pausar pedidos, archivar |
+| `/panel/[local]/ajustes/local` | Ajustes → Local (`organization.manage`): nombre y zona horaria; dirección web y moneda solo se muestran |
 | `/panel/[local]/ajustes/medios-de-pago` | Ajustes → Medios de pago (`payment_methods.manage`): crear, editar, ordenar, archivar, eliminar si nunca se usó |
 | `/panel/[local]/ajustes/personal` | Ajustes → Personal (`members.manage`): equipo, rol, sucursales, suspender; invitar y revocar invitaciones |
 | `/panel/[local]/ajustes/roles` | Ajustes → Roles (`roles.manage`): crear, editar permisos y eliminar; el Dueño solo se ve |
@@ -183,6 +184,9 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
   enviarlo por WhatsApp o correo; Restaurant OS aún no envía correos. Quien ya tiene cuenta ingresa
   con `/ingresar?volver=/invitacion/…` y vuelve a la invitación; `volver` solo acepta rutas de esta
   misma web (nunca otro dominio).
+- **Moneda del local**: los montos se guardan como enteros (pesos, sin decimales), así que la API
+  rechaza cambiar la moneda (`409 CURRENCY_CHANGE_NOT_SUPPORTED`) hasta que el sistema soporte
+  otras de verdad; enviar la misma moneda sigue siendo válido.
 - **Reportes**: *Ventas* = pedidos no cancelados por día del negocio; *Cobrado* y *Propinas* =
   pagos vigentes registrados en el período (un pedido de ayer cobrado hoy suma a lo cobrado de
   hoy). Montos con IVA: es un reporte de gestión, no un documento tributario. Se calcula en la base
