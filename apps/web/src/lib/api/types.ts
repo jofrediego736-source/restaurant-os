@@ -95,3 +95,15 @@ export type BranchCatalog = {
   }[];
   options: { optionId: string; groupId: string; name: string; isActive: boolean; isAvailable: boolean }[];
 };
+
+// ─── Pedidos ────────────────────────────────────────────────────────────────
+
+/** Cotización del servidor (POST /orders/quote): los precios los calcula siempre la API. */
+export type OrderQuote = {
+  items: { productId: string; productName: string; unitPrice: number; optionsPrice: number; quantity: number; lineTotal: number }[];
+  subtotal: number;
+  total: number;
+};
+
+/** Lo que el punto de venta usa de un pedido recién creado. */
+export type CreatedOrder = { id: string; number: number; total: number };

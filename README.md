@@ -130,6 +130,7 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | `/registro` | Registrar un local nuevo (con su Dueño) |
 | `/panel` | Elegir el local, si la persona trabaja en varios |
 | `/panel/[local]` | Panel del local: el menú muestra solo las secciones que la persona puede usar |
+| `/panel/[local]/vender` | Punto de venta (`orders.create`): se adapta a celular, tablet (vertical u horizontal) y computador |
 | `/panel/[local]/catalogo` | Catálogo (`catalog.manage`): categorías y productos, con sus grupos de opciones |
 | `/panel/[local]/catalogo/opciones` | Grupos de opciones (Tamaño, Agregados…) y sus opciones |
 | `/panel/[local]/catalogo/sucursal` | Por sucursal: precio propio (`catalog.manage`) y agotados (`catalog.availability`); quien solo marca agotados entra directo aquí |
@@ -146,6 +147,10 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
   real la hace la API en cada petición.
 - La cookie `__Host-sid` es `Secure`. Chrome y Firefox la aceptan en `http://localhost`; si otro
   navegador no mantiene la sesión en desarrollo, usa uno de esos.
+- **Punto de venta**: el total lo calcula siempre la API (`/orders/quote`, con un pequeño retraso
+  para no consultar en cada toque); la pantalla no tiene lógica de precios propia. Cada pedido
+  lleva su `Idempotency-Key`: si se corta la conexión al confirmar, el reintento no lo duplica.
+  La sucursal elegida se recuerda en ese navegador.
 - Pruebas: `pnpm --filter web test` (Vitest, lógica sin navegador).
 
 ## Endpoints
