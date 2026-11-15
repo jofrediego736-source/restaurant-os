@@ -53,6 +53,8 @@ export const recordPaymentSchema = z.object({
     .trim()
     .max(100, { error: 'El número de operación no puede superar los 100 caracteres' })
     .optional(),
+  /** Turno de caja abierto en que entra el pago. Obligatorio en efectivo; opcional en los demás. */
+  cashSessionId: z.uuid({ error: 'El turno de caja no es válido' }).optional(),
 });
 
 export const voidPaymentSchema = z.object({

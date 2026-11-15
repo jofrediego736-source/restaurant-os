@@ -34,6 +34,12 @@ export const PERMISSIONS = {
   PAYMENTS_VOID: 'payments.void',
   /** Crear y editar los medios de pago del local. */
   PAYMENT_METHODS_MANAGE: 'payment_methods.manage',
+  /** Abrir y cerrar turnos de caja y registrar movimientos de efectivo. */
+  CASH_OPERATE: 'cash.operate',
+  /** Ver los turnos de caja con lo esperado y sus totales (supervisión). */
+  CASH_VIEW: 'cash.view',
+  /** Crear, editar y archivar las cajas de las sucursales. */
+  CASH_REGISTERS_MANAGE: 'cash_registers.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -54,6 +60,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'payments.create': 'Registrar pagos de pedidos',
   'payments.void': 'Anular pagos mal registrados, indicando el motivo',
   'payment_methods.manage': 'Crear y editar los medios de pago del local',
+  'cash.operate': 'Abrir y cerrar turnos de caja y registrar movimientos de efectivo',
+  'cash.view': 'Ver los turnos de caja, lo esperado y sus totales',
+  'cash_registers.manage': 'Crear, editar y archivar las cajas',
 };
 
 export const ALL_PERMISSIONS: readonly Permission[] = Object.values(PERMISSIONS);

@@ -85,6 +85,9 @@ describe('Locales: aislamiento, permisos y auditoría (e2e)', () => {
     });
     await prisma.membership.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.role.deleteMany({ where: { organizationId: { in: orgIds } } });
+    await prisma.cashMovement.deleteMany({ where: { organizationId: { in: orgIds } } });
+    await prisma.cashSession.deleteMany({ where: { organizationId: { in: orgIds } } });
+    await prisma.cashRegister.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.branch.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.paymentMethod.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
@@ -122,13 +125,14 @@ describe('Locales: aislamiento, permisos y auditoría (e2e)', () => {
     it('un cajero ve su local, pero sin permisos administrativos', async () => {
       const res = await http().get(`/orgs/${orgA}`).set('Cookie', cashierA).expect(200);
       expect(res.body.role).toMatchObject({ name: 'Cajero', isSystem: false });
-      // Su rol inicial: marcar agotados, tomar, ver y avanzar pedidos, y registrar pagos.
+      // Su rol inicial: marcar agotados, tomar, ver y avanzar pedidos, cobrar y operar su caja.
       expect(res.body.permissions).toEqual([
         'catalog.availability',
         'orders.create',
         'orders.view',
         'orders.update_status',
         'payments.create',
+        'cash.operate',
       ]);
     });
 

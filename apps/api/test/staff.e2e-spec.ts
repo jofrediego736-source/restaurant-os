@@ -112,6 +112,9 @@ describe('Roles y personal (e2e)', () => {
     await prisma.membershipBranch.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.membership.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.role.deleteMany({ where: { organizationId: { in: orgIds } } });
+    await prisma.cashMovement.deleteMany({ where: { organizationId: { in: orgIds } } });
+    await prisma.cashSession.deleteMany({ where: { organizationId: { in: orgIds } } });
+    await prisma.cashRegister.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.branch.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.paymentMethod.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });

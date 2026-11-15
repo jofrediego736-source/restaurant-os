@@ -39,6 +39,9 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
       PERMISSIONS.PAYMENTS_CREATE,
       PERMISSIONS.PAYMENTS_VOID,
       PERMISSIONS.PAYMENT_METHODS_MANAGE,
+      PERMISSIONS.CASH_OPERATE,
+      PERMISSIONS.CASH_VIEW,
+      PERMISSIONS.CASH_REGISTERS_MANAGE,
     ],
     isSystem: false,
   },
@@ -54,6 +57,9 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
       PERMISSIONS.ORDERS_CANCEL,
       PERMISSIONS.PAYMENTS_CREATE,
       PERMISSIONS.PAYMENTS_VOID,
+      PERMISSIONS.CASH_OPERATE,
+      PERMISSIONS.CASH_VIEW,
+      PERMISSIONS.CASH_REGISTERS_MANAGE,
     ],
     isSystem: false,
   },
@@ -66,6 +72,7 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
       PERMISSIONS.ORDERS_VIEW,
       PERMISSIONS.ORDERS_UPDATE_STATUS,
       PERMISSIONS.PAYMENTS_CREATE,
+      PERMISSIONS.CASH_OPERATE,
     ],
     isSystem: false,
   },
@@ -82,7 +89,12 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
     isSystem: false,
   },
   { name: 'Repartidor', description: 'Entrega de pedidos a domicilio.', permissions: [], isSystem: false },
-  { name: 'Contabilidad', description: 'Reportes, finanzas y cierres de caja.', permissions: [], isSystem: false },
+  {
+    name: 'Contabilidad',
+    description: 'Reportes, finanzas y cierres de caja.',
+    permissions: [PERMISSIONS.CASH_VIEW],
+    isSystem: false,
+  },
 ];
 
 /** Datos listos para `prisma.role.createMany` al crear un local. */
@@ -111,3 +123,6 @@ export const DEFAULT_PAYMENT_METHODS = [
 export function buildDefaultPaymentMethods(organizationId: string) {
   return DEFAULT_PAYMENT_METHODS.map((method, sortOrder) => ({ organizationId, ...method, sortOrder }));
 }
+
+/** Nombre de la caja con la que parte cada sucursal nueva. El local la renombra o agrega otras. */
+export const DEFAULT_CASH_REGISTER_NAME = 'Caja 1';

@@ -82,6 +82,27 @@ export class OrderPaymentsService {
           }
         }
 
+        // El efectivo entra a un cajón: exige un turno abierto de la misma sucursal. Los demás
+        // medios pueden asociarse a un turno (aparecen en su resumen) o no.
+        if (method.kind === 'CASH' && !input.cashSessionId) {
+          throw badRequest('CASH_SESSION_REQUIRED', 'Los pagos en efectivo deben registrarse en un turno de caja abierto');
+        }
+        if (input.cashSessionId) {
+          // Bloquea la fila del turno: un cierre simultáneo espera a que este pago termine.
+          const [session] = await tx.$queryRaw<{ status: string }[]>`
+            SELECT status FROM cash_sessions
+            WHERE id = ${input.cashSessionId}::uuid
+              AND organization_id = ${organizationId}::uuid
+              AND branch_id = ${branchId}::uuid
+            FOR UPDATE`;
+          if (!session) {
+            throw badRequest('INVALID_CASH_SESSION', 'El turno de caja no existe en esta sucursal');
+          }
+          if (session.status !== 'OPEN') {
+            throw conflict('CASH_SESSION_CLOSED', 'El turno de caja ya está cerrado: elige un turno abierto');
+          }
+        }
+
         // Una sola sentencia condicional: suma el pago solo si no excede el total y el pedido
         // no se canceló. Dos cobros simultáneos quedan en fila sobre la misma fila del pedido.
         const updated = await tx.$executeRaw`
@@ -113,6 +134,7 @@ export class OrderPaymentsService {
             tipAmount: input.tipAmount,
             cashTendered: input.cashTendered ?? null,
             reference,
+            cashSessionId: input.cashSessionId ?? null,
             idempotencyKey,
             requestHash,
             receivedByUserId: actorUserId,

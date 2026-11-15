@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { DEFAULT_CASH_REGISTER_NAME } from '../access-control/role-templates.js';
 import type { Tenant } from '../access-control/tenant.js';
 import { auditDiff } from '../audit/audit-diff.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -50,6 +51,10 @@ export class BranchesService {
       const branch = await this.prisma.$transaction(async (tx) => {
         const created = await tx.branch.create({
           data: { ...emptyTextToNull(input), organizationId: tenant.organizationId },
+        });
+        // Cada sucursal parte con una caja; el local la renombra o agrega otras.
+        await tx.cashRegister.create({
+          data: { organizationId: tenant.organizationId, branchId: created.id, name: DEFAULT_CASH_REGISTER_NAME },
         });
         await this.audit.record(
           {

@@ -70,6 +70,8 @@ model User {
   orderStatusChanges  OrderStatusChange[]
   paymentsReceived    OrderPayment[] @relation("PaymentReceivedBy")
   paymentsVoided      OrderPayment[] @relation("PaymentVoidedBy")
+  cashSessionsOpened  CashSession[]  @relation("CashSessionOpenedBy")
+  cashMovements       CashMovement[]
 
   @@map("users")
 }
@@ -181,6 +183,8 @@ model Branch {
   optionSettings  BranchModifierOption[]
   orders          Order[]
   orderCounters   OrderCounter[]
+  cashRegisters   CashRegister[]
+  cashSessions    CashSession[]
 
   /// No puede haber dos sucursales con el mismo nombre en un local.
   @@unique([organizationId, name])
@@ -646,15 +650,99 @@ model OrderPayment {
   voidedAt         DateTime?     @map("voided_at") @db.Timestamptz(3)
   voidReason       String?       @map("void_reason") @db.VarChar(300)
   voidedByUserId   String?       @map("voided_by_user_id") @db.Uuid
+  /// Turno de caja en que entró el pago. Obligatorio en efectivo (el billete entra a un cajón).
+  cashSessionId    String?       @map("cash_session_id") @db.Uuid
   order            Order         @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
   /// Restrict: un medio de pago ya usado no se borra, se archiva.
   method           PaymentMethod @relation(fields: [organizationId, paymentMethodId], references: [organizationId, id], onDelete: Restrict)
   receivedBy       User?         @relation("PaymentReceivedBy", fields: [receivedByUserId], references: [id], onDelete: SetNull)
   voidedBy         User?         @relation("PaymentVoidedBy", fields: [voidedByUserId], references: [id], onDelete: SetNull)
+  /// Llave simple (no compuesta) porque es opcional: Prisma no admite una relación opcional
+  /// sobre organization_id, que es obligatorio. El servicio verifica que el turno sea del mismo
+  /// local y de la misma sucursal del pedido.
+  cashSession      CashSession?  @relation(fields: [cashSessionId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, id])
   @@index([organizationId, orderId])
   @@index([organizationId, paymentMethodId])
+  @@index([cashSessionId])
   @@map("order_payments")
+}
+
+// ─── Caja ───────────────────────────────────────────────────────────────────
+
+/// Caja (cajón de efectivo) de una sucursal: "Caja 1", "Barra". Cada sucursal tiene las que quiera.
+model CashRegister {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  branchId       String        @map("branch_id") @db.Uuid
+  name           String        @db.VarChar(60)
+  /// false = archivada: ya no se abre, pero se conservan sus turnos.
+  isActive       Boolean       @default(true) @map("is_active")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  branch         Branch        @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  sessions       CashSession[]
+
+  @@unique([branchId, name])
+  @@unique([organizationId, id])
+  @@index([organizationId, branchId])
+  @@map("cash_registers")
+}
+
+enum CashSessionStatus {
+  OPEN
+  CLOSED
+}
+
+/// Turno de una caja: desde que se abre (con un fondo inicial) hasta que se cierra y se cuadra.
+model CashSession {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  branchId       String            @map("branch_id") @db.Uuid
+  registerId     String            @map("register_id") @db.Uuid
+  status         CashSessionStatus @default(OPEN)
+  /// Igual a registerId mientras el turno está abierto; null al cerrarlo. Es único: la base de
+  /// datos impide que una misma caja tenga dos turnos abiertos a la vez.
+  openRegisterId String?           @unique @map("open_register_id") @db.Uuid
+  /// Efectivo con que se abre el cajón.
+  openingFloat   Int               @map("opening_float")
+  openingNotes   String?           @map("opening_notes") @db.VarChar(300)
+  openedByUserId String?           @map("opened_by_user_id") @db.Uuid
+  openedAt       DateTime          @default(now()) @map("opened_at") @db.Timestamptz(3)
+  branch         Branch            @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  register       CashRegister      @relation(fields: [organizationId, registerId], references: [organizationId, id], onDelete: Restrict)
+  openedBy       User?             @relation("CashSessionOpenedBy", fields: [openedByUserId], references: [id], onDelete: SetNull)
+  payments       OrderPayment[]
+  movements      CashMovement[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, registerId, id])
+  @@index([organizationId, branchId, status])
+  @@map("cash_sessions")
+}
+
+enum CashMovementType {
+  /// Entra efectivo al cajón sin ser una venta (por ejemplo, sencillo).
+  IN
+  /// Sale efectivo del cajón (retiro a caja fuerte, pago a proveedor, devolución).
+  OUT
+}
+
+/// Movimiento de efectivo que no es una venta, siempre con motivo.
+model CashMovement {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  organizationId  String           @map("organization_id") @db.Uuid
+  sessionId       String           @map("session_id") @db.Uuid
+  type            CashMovementType
+  amount          Int
+  reason          String           @db.VarChar(300)
+  createdByUserId String?          @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  session         CashSession      @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Cascade)
+  createdBy       User?            @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, sessionId])
+  @@map("cash_movements")
 }

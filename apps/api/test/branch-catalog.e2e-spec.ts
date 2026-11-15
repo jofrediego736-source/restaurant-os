@@ -129,6 +129,9 @@ describe('Catálogo por sucursal (e2e)', () => {
     await prisma.membershipBranch.deleteMany({ where: byOrg });
     await prisma.membership.deleteMany({ where: byOrg });
     await prisma.role.deleteMany({ where: byOrg });
+    await prisma.cashMovement.deleteMany({ where: byOrg });
+    await prisma.cashSession.deleteMany({ where: byOrg });
+    await prisma.cashRegister.deleteMany({ where: byOrg });
     await prisma.branch.deleteMany({ where: byOrg });
     await prisma.paymentMethod.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });

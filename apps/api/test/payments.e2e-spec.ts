@@ -32,6 +32,7 @@ describe('Pagos (e2e)', () => {
   let product: string; // $10.000
   let cash: string;
   let pos: string; // Medio creado en la prueba, exige número de operación.
+  let session: string; // Turno de caja abierto: los pagos en efectivo deben registrarse en uno.
 
   const methodsUrl = (org = orgA) => `/orgs/${org}/payment-methods`;
   const ordersUrl = () => `/orgs/${orgA}/branches/${principal}/orders`;
@@ -78,9 +79,11 @@ describe('Pagos (e2e)', () => {
     return res.body.id as string;
   }
 
+  /** Registra un pago. Los pagos en efectivo van al turno de caja abierto de la prueba. */
   const pay = (orderId: string, body: Record<string, unknown>, cookie = cashier, key: string | null = randomUUID()) => {
     const req = http().post(paymentsUrl(orderId)).set('Cookie', cookie);
-    return (key ? req.set('Idempotency-Key', key) : req).send(body);
+    const withSession = body.paymentMethodId === cash ? { cashSessionId: session, ...body } : body;
+    return (key ? req.set('Idempotency-Key', key) : req).send(withSession);
   };
 
   beforeAll(async () => {
@@ -99,6 +102,12 @@ describe('Pagos (e2e)', () => {
     cash = (await prisma.paymentMethod.findFirstOrThrow({ where: { organizationId: orgA, kind: 'CASH' } })).id;
 
     cashier = await addMember('cashier', 'Cajero');
+    const register = await prisma.cashRegister.findFirstOrThrow({ where: { organizationId: orgA, branchId: principal } });
+    session = (
+      await prisma.cashSession.create({
+        data: { organizationId: orgA, branchId: principal, registerId: register.id, openRegisterId: register.id, openingFloat: 0 },
+      })
+    ).id;
     manager = await addMember('manager', 'Encargado');
     waiter = await addMember('waiter', 'Mesero');
   });
@@ -125,6 +134,9 @@ describe('Pagos (e2e)', () => {
     });
     await prisma.membership.deleteMany({ where: byOrg });
     await prisma.role.deleteMany({ where: byOrg });
+    await prisma.cashMovement.deleteMany({ where: byOrg });
+    await prisma.cashSession.deleteMany({ where: byOrg });
+    await prisma.cashRegister.deleteMany({ where: byOrg });
     await prisma.branch.deleteMany({ where: byOrg });
     await prisma.paymentMethod.deleteMany({ where: byOrg });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });

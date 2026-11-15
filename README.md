@@ -57,15 +57,16 @@ sistema controla quién puede editar cada cosa mediante permisos.
 - **Roles**: cada local los crea, edita y elimina, y decide qué permisos tiene cada uno.
 - **Roles iniciales** (`role-templates.ts`): Dueño, Administrador, Encargado, Cajero, Mesero,
   Cocina, Repartidor y Contabilidad. Son solo un punto de partida: el local puede modificarlos.
-  Permisos iniciales del catálogo, los pedidos y los pagos:
+  Permisos iniciales del catálogo, los pedidos, los pagos y la caja:
 
   | Rol | Permisos iniciales |
   |---|---|
-  | Administrador | además de los administrativos: `catalog.*`, `orders.*`, `payments.*` y `payment_methods.manage` (todos) |
-  | Encargado | `catalog.manage`, `catalog.availability`, `orders.*` (todos), `payments.create`, `payments.void` |
-  | Cajero | `catalog.availability`, `orders.create`, `orders.view`, `orders.update_status`, `payments.create` |
+  | Administrador | además de los administrativos: `catalog.*`, `orders.*`, `payments.*`, `payment_methods.manage`, `cash.*` y `cash_registers.manage` (todos) |
+  | Encargado | `catalog.*`, `orders.*`, `payments.*`, `cash.operate`, `cash.view`, `cash_registers.manage` |
+  | Cajero | `catalog.availability`, `orders.create`, `orders.view`, `orders.update_status`, `payments.create`, `cash.operate` |
   | Mesero | `orders.create`, `orders.view` |
-  | Cocina | `catalog.availability`, `orders.view`, `orders.update_status` | Las plantillas se aplican al crear un
+  | Cocina | `catalog.availability`, `orders.view`, `orders.update_status` |
+  | Contabilidad | `cash.view` | Las plantillas se aplican al crear un
   local; los locales ya existentes conservan sus roles y su Dueño asigna los permisos nuevos.
 - **Dueño** es un rol de sistema: tiene todos los permisos (incluidos los futuros) y no se puede
   editar ni eliminar, para que un local nunca quede sin administrador.
@@ -292,7 +293,7 @@ Todo el personal los ve; editarlos exige `payment_methods.manage`. Uno ya usado 
 | Método | Ruta | Permiso | Descripción |
 |---|---|---|---|
 | GET | `/` | `orders.view` | Pagos del pedido, incluidos los anulados |
-| POST | `/` | `payments.create` | `{ paymentMethodId, amount, tipAmount?, cashTendered?, reference? }`. Exige `Idempotency-Key` |
+| POST | `/` | `payments.create` | `{ paymentMethodId, amount, tipAmount?, cashTendered?, reference?, cashSessionId? }`. Exige `Idempotency-Key` |
 | POST | `/:paymentId/void` | `payments.void` | `{ reason }`: anula el pago |
 
 - Un pedido se puede pagar en partes. La suma de los pagos vigentes nunca supera el total, aunque
@@ -304,7 +305,31 @@ Todo el personal los ve; editarlos exige `payment_methods.manage`. Uno ya usado 
   Un pedido con pagos no se puede cancelar hasta anularlos (`409 ORDER_HAS_PAYMENTS`).
 - **No incluye boleta electrónica**: requiere un proveedor autorizado por el SII y validar el IVA
   con un contador; no se afirma cumplimiento tributario hasta verificarlo.
-- Pendiente (tarea 12b): apertura y cierre de caja.
+- **Efectivo y caja**: un pago en efectivo exige `cashSessionId`, un turno de caja abierto de la
+  misma sucursal (`400 CASH_SESSION_REQUIRED`). Los demás medios pueden asociarse a un turno o no.
+
+## Caja
+
+Cada sucursal tiene **las cajas que quiera** ("Caja 1", "Barra"); parte con "Caja 1". Cada caja
+tiene **un solo turno abierto a la vez** (la base de datos lo garantiza con la columna única
+`open_register_id`), y varias cajas de una sucursal pueden estar abiertas al mismo tiempo.
+Rutas bajo `/orgs/:organizationId/branches/:branchId`:
+
+| Método | Ruta | Permiso | Descripción |
+|---|---|---|---|
+| GET | `/cash-registers` | — | Cajas, con su turno abierto si lo tienen |
+| POST, PATCH | `/cash-registers`, `/cash-registers/:registerId` | `cash_registers.manage` | Crear / renombrar o archivar (no con un turno abierto) |
+| POST | `/cash-sessions` | `cash.operate` | `{ registerId, openingFloat, notes? }`: abre un turno |
+| GET | `/cash-sessions`, `/cash-sessions/:sessionId` | `cash.operate` o `cash.view` | Turnos / detalle con movimientos |
+| POST | `/cash-sessions/:sessionId/movements` | `cash.operate` | `{ type: IN \| OUT, amount, reason }`: efectivo que entra o sale sin ser venta |
+
+- **Cierre ciego**: lo esperado y los totales del turno (`totals`) solo los ve quien tiene
+  `cash.view`; quien solo opera la caja cuenta el efectivo sin saber cuánto debería haber.
+- **Esperado** = fondo inicial + pagos en efectivo (monto + propina) + entradas − salidas. Los
+  pagos anulados no suman; el vuelto no cuenta.
+- Pagos y movimientos bloquean la fila del turno (`FOR UPDATE`), para que un cierre simultáneo
+  no los deje fuera de la cuadratura.
+- Pendiente (tarea 12c): cierre con conteo, diferencia y resumen, e historial de cierres.
 
 ## Plataforma (personal de Restaurant OS)
 
@@ -358,7 +383,8 @@ Eventos registrados: `organization.created`, `organization.updated`, `branch.cre
 `invitation.revoked`, `invitation.accepted`, `category.*`, `categories.reordered`, `product.*`,
 `products.reordered`, `modifier_group.*`, `modifier_option.*`, `modifier_options.reordered`,
 `branch_product.updated`, `branch_modifier_option.updated`, `order.created`, `order.status_changed`,
-`order.cancelled`, `payment.recorded`, `payment.voided`, `payment_method.*`, `payment_methods.reordered`,
+`order.cancelled`, `payment.recorded`, `payment.voided`, `payment_method.*`, `payment_methods.reordered`, `cash_register.*`, `cash_session.opened`,
+`cash_movement.recorded`,
 `organization.suspended`, `organization.reactivated`,
 `platform.admin_granted`, `platform.admin_revoked`,
 `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`, `auth.mfa_enabled`, `auth.mfa_disabled`,

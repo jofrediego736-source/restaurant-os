@@ -434,6 +434,7 @@ function orderResponse(order: OrderWithDetail) {
       /** Vuelto entregado, si se pagó en efectivo indicando lo recibido. */
       change: payment.cashTendered === null ? null : payment.cashTendered - payment.amount - payment.tipAmount,
       reference: payment.reference,
+      cashSessionId: payment.cashSessionId,
       receivedBy: payment.receivedBy,
       createdAt: payment.createdAt,
       voidedAt: payment.voidedAt,
