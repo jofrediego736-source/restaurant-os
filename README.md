@@ -133,6 +133,8 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | `/panel/[local]/vender` | Punto de venta (`orders.create`): se adapta a celular, tablet (vertical u horizontal) y computador |
 | `/panel/[local]/pedidos` | Pedidos (`orders.view`): filtros, detalle, avanzar estado, cobrar, anular pagos y cancelar |
 | `/panel/[local]/caja` | Caja (`cash.operate` o `cash.view`): turnos, movimientos y cierre |
+| `/panel/[local]/ajustes` | Ajustes → Sucursales (`branches.manage`): crear, editar, pausar pedidos, archivar |
+| `/panel/[local]/ajustes/medios-de-pago` | Ajustes → Medios de pago (`payment_methods.manage`): crear, editar, ordenar, archivar, eliminar si nunca se usó |
 | `/panel/[local]/catalogo` | Catálogo (`catalog.manage`): categorías y productos, con sus grupos de opciones |
 | `/panel/[local]/catalogo/opciones` | Grupos de opciones (Tamaño, Agregados…) y sus opciones |
 | `/panel/[local]/catalogo/sucursal` | Por sucursal: precio propio (`catalog.manage`) y agotados (`catalog.availability`); quien solo marca agotados entra directo aquí |
@@ -160,13 +162,16 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
   fondo sugerido (lo que quedó en el cajón al cerrar el anterior), entradas y salidas de efectivo
   con motivo, y cierre con el efectivo contado. Cierre ciego: lo esperado y los totales solo los ve
   quien tiene `cash.view`; el cajero ve la diferencia al cerrar. Con `cash_registers.manage` se
-  agregan, archivan y reactivan cajas. Historial de los últimos 20 cierres.
+  agregan, renombran, archivan y reactivan cajas. Historial de los últimos 20 cierres.
 - **Pedidos** (`orders.view`): por defecto, los activos de hoy (recibidos, en preparación y listos).
   Filtros de estado, pago y día; "hoy" es la fecha del navegador, que en el local coincide con el
   día del negocio. En el detalle: avanzar al estado siguiente (`orders.update_status`), cobrar el
   saldo con la misma ventana del punto de venta (`payments.create`), anular un pago con motivo
   (`payments.void`) y cancelar con motivo (`orders.cancel`; con pagos vigentes, la API lo impide).
   La lista se actualiza con el botón "Actualizar".
+- **Ajustes**: cada pestaña aparece solo con su permiso; quien entra a una que no puede usar va a
+  la primera que sí. Medios de pago de cualquier POS: el tipo (efectivo, tarjeta, transferencia u
+  otro) decide si exige turno de caja; el nombre es libre ("Tarjeta (Getnet)", "Junaeb"…).
 - Pruebas: `pnpm --filter web test` (Vitest, lógica sin navegador).
 
 ## Endpoints

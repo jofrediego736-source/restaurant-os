@@ -32,6 +32,7 @@ export function RegistersPanel({
   onChanged: () => void;
 }) {
   const [opening, setOpening] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [newName, setNewName] = useState("");
   const { run, pending, error } = useAction();
   const visible = registers.filter((register) => register.isActive || canManage);
@@ -40,6 +41,17 @@ export function RegistersPanel({
     event.preventDefault();
     if (await run(() => api(`${branchPath}/cash-registers`, { method: "POST", body: { name: newName } }))) {
       setNewName("");
+      onChanged();
+    }
+  }
+
+  async function rename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!renaming) {
+      return;
+    }
+    if (await run(() => api(`${branchPath}/cash-registers/${renaming.id}`, { method: "PATCH", body: { name: renaming.name } }))) {
+      setRenaming(null);
       onChanged();
     }
   }
@@ -86,12 +98,36 @@ export function RegistersPanel({
                   Abrir turno
                 </Button>
               )}
+              {canManage && renaming?.id !== register.id && (
+                <Button variant="ghost" onClick={() => setRenaming({ id: register.id, name: register.name })}>
+                  Renombrar
+                </Button>
+              )}
               {canManage && !open && (
                 <Button variant="ghost" disabled={pending} onClick={() => void toggleArchived(register)}>
                   {register.isActive ? "Archivar" : "Reactivar"}
                 </Button>
               )}
             </div>
+            {renaming?.id === register.id && (
+              <form onSubmit={rename} className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3">
+                <TextField
+                  label="Nombre de la caja"
+                  value={renaming.name}
+                  onChange={(event) => setRenaming({ id: register.id, name: event.target.value })}
+                  maxLength={60}
+                  autoFocus
+                />
+                <div className="flex gap-2">
+                  <Button type="submit" loading={pending} disabled={renaming.name.trim() === ""}>
+                    Guardar
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setRenaming(null)}>
+                    Cancelar
+                  </Button>
+                </div>
+              </form>
+            )}
             {opening === register.id && (
               <OpenSessionForm
                 branchPath={branchPath}
