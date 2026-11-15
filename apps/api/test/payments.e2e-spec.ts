@@ -293,7 +293,16 @@ describe('Pagos (e2e)', () => {
       const inUse = await http().delete(`${methodsUrl()}/${cash}`).set('Cookie', ownerA);
       expect(inUse.status).toBe(409);
       expect(inUse.body.code).toBe('PAYMENT_METHOD_IN_USE');
+
+      // Usado: no cambia de tipo (descuadraría la caja), pero sí de nombre, y repetir el mismo tipo no es un cambio.
+      const kindChange = await http().patch(`${methodsUrl()}/${cash}`).set('Cookie', ownerA).send({ kind: 'CARD' });
+      expect(kindChange.status).toBe(409);
+      expect(kindChange.body.code).toBe('PAYMENT_METHOD_IN_USE');
+      expect((await prisma.paymentMethod.findUniqueOrThrow({ where: { id: cash } })).kind).toBe('CASH');
+      await http().patch(`${methodsUrl()}/${cash}`).set('Cookie', ownerA).send({ name: 'Efectivo caja', kind: 'CASH' }).expect(200);
+
       const unused = (await prisma.paymentMethod.findFirstOrThrow({ where: { organizationId: orgA, name: 'Transferencia' } })).id;
+      await http().patch(`${methodsUrl()}/${unused}`).set('Cookie', ownerA).send({ kind: 'OTHER' }).expect(200);
       await http().delete(`${methodsUrl()}/${unused}`).set('Cookie', ownerA).expect(204);
 
       const orderId = await newOrder();

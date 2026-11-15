@@ -335,8 +335,10 @@ sea el proveedor. No hay integración con proveedores de pago todavía.
 **Medios de pago** (`/orgs/:organizationId/payment-methods`): cada local define los suyos
 (nombre, tipo `CASH`/`CARD`/`TRANSFER`/`OTHER`, si exige número de operación). Al registrarse
 parte con Efectivo, Tarjeta de débito, Tarjeta de crédito y Transferencia, que puede editar.
-Todo el personal los ve; editarlos exige `payment_methods.manage`. Uno ya usado no se borra
-(`409 PAYMENT_METHOD_IN_USE`): se archiva.
+Todo el personal los ve; editarlos exige `payment_methods.manage`. Uno ya usado no se borra ni
+cambia de tipo (`409 PAYMENT_METHOD_IN_USE`): el tipo decide qué cuenta como efectivo del cajón,
+así que cambiarlo descuadraría los turnos abiertos. Se archiva y se crea otro con el tipo correcto;
+el nombre y si exige número de operación sí se pueden cambiar.
 
 | Método | Ruta | Descripción |
 |---|---|---|

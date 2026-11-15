@@ -65,6 +65,14 @@ export class PaymentMethodsService {
     try {
       const method = await this.prisma.$transaction(async (tx) => {
         const before = await findMethod(tx, organizationId, methodId);
+        // El tipo decide qué pagos cuentan como efectivo del cajón: cambiarlo en un medio ya usado
+        // descuadraría los turnos abiertos (y reescribiría el significado de los pagos pasados).
+        if (input.kind !== undefined && input.kind !== before.kind && (await countPayments(tx, organizationId, before.id)) > 0) {
+          throw conflict(
+            'PAYMENT_METHOD_IN_USE',
+            'Este medio de pago ya tiene pagos: no se puede cambiar su tipo. Crea un medio nuevo con el tipo correcto y archiva este',
+          );
+        }
         if (input.name !== undefined) {
           await assertNameFree(tx, organizationId, input.name, before.id);
         }
@@ -98,9 +106,8 @@ export class PaymentMethodsService {
     const organizationId = tenant.organizationId;
     await this.prisma.$transaction(async (tx) => {
       const method = await findMethod(tx, organizationId, methodId);
-      const used = await tx.orderPayment.count({ where: { organizationId, paymentMethodId: method.id } });
-      if (used > 0) {
-        throw conflict('PAYMENT_METHOD_IN_USE', 'Este medio de pago ya tiene pagos: archívalo (isActive: false) en vez de borrarlo');
+      if ((await countPayments(tx, organizationId, method.id)) > 0) {
+        throw conflict('PAYMENT_METHOD_IN_USE', 'Este medio de pago ya tiene pagos: no se puede eliminar, pero puedes archivarlo');
       }
       await tx.paymentMethod.delete({ where: { id: method.id } });
       await this.audit.record(
@@ -186,4 +193,9 @@ function toResponse(method: PaymentMethod) {
     createdAt: method.createdAt,
     updatedAt: method.updatedAt,
   };
+}
+
+/** Pagos registrados con el medio, incluidos los anulados (siguen siendo parte del historial). */
+function countPayments(tx: Prisma.TransactionClient, organizationId: string, paymentMethodId: string): Promise<number> {
+  return tx.orderPayment.count({ where: { organizationId, paymentMethodId } });
 }
