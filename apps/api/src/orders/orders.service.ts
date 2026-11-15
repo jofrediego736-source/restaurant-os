@@ -42,6 +42,8 @@ const ORDER_DETAIL = {
 
 type OrderWithDetail = Prisma.OrderGetPayload<{ include: typeof ORDER_DETAIL }>;
 
+
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -161,7 +163,8 @@ export class OrdersService {
   }
 
   /** Pedidos de la sucursal, del más reciente al más antiguo, paginados por cursor (`before` = id). */
-  async list(tenant: Tenant, branchId: string, { status, payment, date, limit, before }: ListOrdersQuery) {
+  async list(tenant: Tenant, branchId: string, { status, payment, date, limit, before, include }: ListOrdersQuery) {
+    const withItems = include === 'items';
     await this.findAccessibleBranch(tenant, branchId);
     const rows = await this.prisma.order.findMany({
       where: {
@@ -176,7 +179,9 @@ export class OrdersService {
       take: limit + 1,
       include: { _count: { select: { items: true } } },
     });
-    const items = rows.slice(0, limit).map((order) => ({
+    const page = rows.slice(0, limit);
+    const itemsByOrder = withItems ? await this.kitchenItems(tenant.organizationId, page.map((order) => order.id)) : null;
+    const items = page.map((order) => ({
       id: order.id,
       number: order.number,
       businessDate: fromDateColumn(order.businessDate),
@@ -189,6 +194,7 @@ export class OrdersService {
       paymentStatus: paymentStatus(order),
       itemCount: order._count.items,
       createdAt: order.createdAt,
+      ...(itemsByOrder && { notes: order.notes, items: itemsByOrder.get(order.id) ?? [] }),
     }));
     return { items, nextCursor: rows.length > limit ? items.at(-1)?.id ?? null : null };
   }
@@ -331,6 +337,30 @@ export class OrdersService {
       case 'UNPAID':
         return { paidAmount: { equals: 0, lt: total } };
     }
+  }
+
+  /**
+   * Lo que la cocina necesita de cada línea (qué preparar, cuántas, con qué opciones y notas,
+   * sin precios), agrupado por pedido y en el orden en que se pidió.
+   */
+  private async kitchenItems(organizationId: string, orderIds: string[]) {
+    const lines = await this.prisma.orderItem.findMany({
+      where: { organizationId, orderId: { in: orderIds } },
+      orderBy: [{ orderId: 'asc' }, { position: 'asc' }],
+      select: {
+        id: true,
+        orderId: true,
+        productName: true,
+        quantity: true,
+        notes: true,
+        modifiers: { orderBy: { position: 'asc' }, select: { groupName: true, optionName: true } },
+      },
+    });
+    const byOrder = new Map<string, Omit<(typeof lines)[number], 'orderId'>[]>();
+    for (const { orderId, ...line } of lines) {
+      byOrder.set(orderId, [...(byOrder.get(orderId) ?? []), line]);
+    }
+    return byOrder;
   }
 
   /** La sucursal, solo si es del local y el usuario tiene acceso a ella; si no, 404. */

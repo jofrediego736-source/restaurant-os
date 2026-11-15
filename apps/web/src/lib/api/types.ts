@@ -303,3 +303,9 @@ export type AuditEntry = {
   createdAt: string;
   actor: { id: string; name: string } | null;
 };
+
+/** Pedido para la pantalla de cocina (GET /orders?include=items): qué preparar, sin precios. */
+export type KitchenOrder = OrderSummary & {
+  notes: string | null;
+  items: { id: string; productName: string; quantity: number; notes: string | null; modifiers: { groupName: string; optionName: string }[] }[];
+};

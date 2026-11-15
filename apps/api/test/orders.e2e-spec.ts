@@ -391,6 +391,42 @@ describe('Pedidos (e2e)', () => {
       await prisma.order.update({ where: { id: preparing.id }, data: { status: 'RECEIVED' } });
     });
 
+    it('include=items trae lo que la cocina prepara (productos, opciones y notas), sin precios', async () => {
+      type KitchenOrder = {
+        id: string;
+        itemCount: number;
+        notes: string | null;
+        items: { productName: string; quantity: number; notes: string | null; modifiers: { optionName: string }[] }[];
+      };
+      const res = await http().get(orders(principal)).query({ limit: 100, include: 'items' }).set('Cookie', cookA).expect(200);
+      const list = res.body.items as KitchenOrder[];
+      expect(list.length).toBeGreaterThan(0);
+      expect(JSON.stringify(res.body)).not.toMatch(/unitPrice|lineTotal|priceDelta/);
+
+      let modifiersSeen = 0;
+      for (const order of list) {
+        expect(order.items).toHaveLength(order.itemCount);
+        const detail = await http().get(`${orders(principal)}/${order.id}`).set('Cookie', cookA).expect(200);
+        expect(order.notes).toBe(detail.body.notes);
+        expect(
+          order.items.map((item) => [item.productName, item.quantity, item.notes, item.modifiers.map((m) => m.optionName)]),
+        ).toEqual(
+          (detail.body.items as KitchenOrder['items']).map((item) => [
+            item.productName,
+            item.quantity,
+            item.notes,
+            item.modifiers.map((m) => m.optionName),
+          ]),
+        );
+        modifiersSeen += order.items.reduce((sum, item) => sum + item.modifiers.length, 0);
+      }
+      expect(modifiersSeen).toBeGreaterThan(0); // Hay pedidos con opciones en las pruebas anteriores.
+
+      const plain = await http().get(orders(principal)).query({ limit: 1 }).set('Cookie', cookA).expect(200);
+      expect(plain.body.items[0]).not.toHaveProperty('items');
+      await http().get(orders(principal)).query({ include: 'payments' }).set('Cookie', cookA).expect(400);
+    });
+
     it('Cocina ve pedidos pero no los toma; cada quien solo ve sus sucursales; otro local, nada', async () => {
       const body = { type: 'TAKEAWAY', items: [{ productId: bebida, quantity: 1 }] };
       const denied = await http().post(orders(principal)).set('Cookie', cookA).set('Idempotency-Key', idem()).send(body);

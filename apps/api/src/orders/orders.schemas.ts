@@ -76,6 +76,8 @@ export const listOrdersQuery = z.object({
     .max(100, { error: 'limit no puede superar 100' })
     .default(50),
   before: uuid('before').optional(),
+  /** "items": cada pedido trae sus productos, opciones y notas (pantalla de cocina). */
+  include: z.enum(['items'], { error: 'include solo acepta "items"' }).optional(),
 });
 
 export type OrderItemInput = z.infer<typeof orderItemSchema>;

@@ -132,6 +132,7 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | `/panel/[local]` | Panel del local: el menú muestra solo las secciones que la persona puede usar |
 | `/panel/[local]/vender` | Punto de venta (`orders.create`): se adapta a celular, tablet (vertical u horizontal) y computador |
 | `/panel/[local]/pedidos` | Pedidos (`orders.view`): filtros, detalle, avanzar estado, cobrar, anular pagos y cancelar |
+| `/panel/[local]/cocina` | Cocina (`orders.view`; avanzar con `orders.update_status`): pedidos activos en columnas, tiempo de espera por colores, sonido al llegar uno nuevo |
 | `/panel/[local]/caja` | Caja (`cash.operate` o `cash.view`): turnos, movimientos y cierre |
 | `/panel/[local]/ajustes` | Ajustes → Sucursales (`branches.manage`): crear, editar, pausar pedidos, archivar |
 | `/panel/[local]/ajustes/medios-de-pago` | Ajustes → Medios de pago (`payment_methods.manage`): crear, editar, ordenar, archivar, eliminar si nunca se usó |
@@ -181,6 +182,13 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
   enviarlo por WhatsApp o correo; Restaurant OS aún no envía correos. Quien ya tiene cuenta ingresa
   con `/ingresar?volver=/invitacion/…` y vuelve a la invitación; `volver` solo acepta rutas de esta
   misma web (nunca otro dominio).
+- **Cocina**: pensada para una tablet o un televisor. Consulta los pedidos activos cada 5 segundos
+  (sin filtro de día: un pedido de anoche aún abierto también se ve); si se corta la conexión,
+  conserva los últimos y lo avisa. Columnas en pantallas anchas y pestañas en las angostas; el más
+  antiguo primero. Amarillo y rojo según los minutos de espera (10 y 20 por defecto, ajustables y
+  guardados en cada pantalla). El sonido de pedido nuevo se activa con un toque (los navegadores
+  no permiten sonido sin interacción) y la pantalla se mantiene encendida donde el navegador lo
+  permite (Wake Lock).
 - **Segundo factor** (Mi cuenta): en el celular, el botón "Agregar a mi app autenticadora" abre la
   app con el enlace `otpauth://` (no se puede escanear la propia pantalla); en pantallas anchas va
   primero el código QR, que se dibuja en el navegador con `qrcode` (la clave no sale del equipo).
@@ -305,7 +313,7 @@ Pedidos que toma el personal (caja, mesa, teléfono). Rutas bajo
 |---|---|---|---|
 | POST | `/quote` | `orders.create` | `{ items }`: calcula el total sin crear el pedido |
 | POST | `/` | `orders.create` | Crea el pedido. Exige la cabecera `Idempotency-Key` |
-| GET | `/` | `orders.view` | Lista; filtros `status` (uno o varios separados por coma, p. ej. `RECEIVED,PREPARING,READY`), `payment` (`UNPAID`, `PARTIAL`, `PAID`), `date` (AAAA-MM-DD), `limit`, `before` |
+| GET | `/` | `orders.view` | Lista; filtros `status` (uno o varios separados por coma, p. ej. `RECEIVED,PREPARING,READY`), `payment` (`UNPAID`, `PARTIAL`, `PAID`), `date` (AAAA-MM-DD), `limit`, `before`; `include=items` agrega a cada pedido sus líneas (producto, cantidad, opciones y notas, sin precios) y la nota del pedido, para la pantalla de cocina |
 | GET | `/:orderId` | `orders.view` | Detalle con líneas, opciones e historial de estados |
 | POST | `/:orderId/status` | `orders.update_status` | `{ status }`: avanza al estado siguiente |
 | POST | `/:orderId/cancel` | `orders.cancel` | `{ reason }`: cancela con motivo obligatorio |
