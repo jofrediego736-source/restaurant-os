@@ -24,6 +24,10 @@ export const PERMISSIONS = {
   ORDERS_CREATE: 'orders.create',
   /** Ver los pedidos de las sucursales asignadas. */
   ORDERS_VIEW: 'orders.view',
+  /** Avanzar el estado de los pedidos (en preparación, listo, entregado). */
+  ORDERS_UPDATE_STATUS: 'orders.update_status',
+  /** Cancelar pedidos, con motivo. */
+  ORDERS_CANCEL: 'orders.cancel',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -39,6 +43,8 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'catalog.availability': 'Marcar productos y opciones como agotados en sus sucursales',
   'orders.create': 'Tomar pedidos en sus sucursales',
   'orders.view': 'Ver los pedidos de sus sucursales',
+  'orders.update_status': 'Avanzar el estado de los pedidos (en preparación, listo, entregado)',
+  'orders.cancel': 'Cancelar pedidos, indicando el motivo',
 };
 
 export const ALL_PERMISSIONS: readonly Permission[] = Object.values(PERMISSIONS);

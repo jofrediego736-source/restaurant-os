@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ADVANCE_STATUSES } from './order-status.js';
 
 /** Texto opcional. Un texto vacío se guarda como null (lo normaliza el servicio). */
 const optionalText = (max: number, label: string) =>
@@ -74,3 +75,21 @@ export type OrderItemInput = z.infer<typeof orderItemSchema>;
 export type QuoteOrderInput = z.infer<typeof quoteOrderSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuery>;
+
+/** Avanzar el pedido al estado siguiente. */
+export const advanceOrderSchema = z.object({
+  status: z.enum(ADVANCE_STATUSES, {
+    error: 'status debe ser PREPARING, READY o COMPLETED (para cancelar usa /cancel)',
+  }),
+});
+
+export const cancelOrderSchema = z.object({
+  reason: z
+    .string({ error: 'El motivo de la cancelación es obligatorio' })
+    .trim()
+    .min(3, { error: 'El motivo debe tener al menos 3 caracteres' })
+    .max(300, { error: 'El motivo no puede superar los 300 caracteres' }),
+});
+
+export type AdvanceOrderInput = z.infer<typeof advanceOrderSchema>;
+export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;

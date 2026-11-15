@@ -29,6 +29,8 @@ export type AuditAction =
   | 'branch_product.updated'
   | 'branch_modifier_option.updated'
   | 'order.created'
+  | 'order.status_changed'
+  | 'order.cancelled'
   | 'role.created'
   | 'role.updated'
   | 'role.deleted'

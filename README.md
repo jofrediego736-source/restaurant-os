@@ -61,11 +61,11 @@ sistema controla quién puede editar cada cosa mediante permisos.
 
   | Rol | Permisos iniciales |
   |---|---|
-  | Administrador | además de los administrativos: `catalog.manage`, `catalog.availability`, `orders.create`, `orders.view` |
-  | Encargado | `catalog.manage`, `catalog.availability`, `orders.create`, `orders.view` |
-  | Cajero | `catalog.availability`, `orders.create`, `orders.view` |
+  | Administrador | además de los administrativos: `catalog.*` y `orders.*` (todos) |
+  | Encargado | `catalog.manage`, `catalog.availability`, `orders.create`, `orders.view`, `orders.update_status`, `orders.cancel` |
+  | Cajero | `catalog.availability`, `orders.create`, `orders.view`, `orders.update_status` |
   | Mesero | `orders.create`, `orders.view` |
-  | Cocina | `catalog.availability`, `orders.view` | Las plantillas se aplican al crear un
+  | Cocina | `catalog.availability`, `orders.view`, `orders.update_status` | Las plantillas se aplican al crear un
   local; los locales ya existentes conservan sus roles y su Dueño asigna los permisos nuevos.
 - **Dueño** es un rol de sistema: tiene todos los permisos (incluidos los futuros) y no se puede
   editar ni eliminar, para que un local nunca quede sin administrador.
@@ -233,7 +233,9 @@ Pedidos que toma el personal (caja, mesa, teléfono). Rutas bajo
 | POST | `/quote` | `orders.create` | `{ items }`: calcula el total sin crear el pedido |
 | POST | `/` | `orders.create` | Crea el pedido. Exige la cabecera `Idempotency-Key` |
 | GET | `/` | `orders.view` | Lista; filtros `status`, `date` (AAAA-MM-DD), `limit`, `before` |
-| GET | `/:orderId` | `orders.view` | Detalle con líneas y opciones |
+| GET | `/:orderId` | `orders.view` | Detalle con líneas, opciones e historial de estados |
+| POST | `/:orderId/status` | `orders.update_status` | `{ status }`: avanza al estado siguiente |
+| POST | `/:orderId/cancel` | `orders.cancel` | `{ reason }`: cancela con motivo obligatorio |
 
 Cuerpo de un pedido:
 
@@ -261,7 +263,12 @@ Cuerpo de un pedido:
 - **Numeración**: #1, #2… por sucursal, reiniciada cada día según la zona horaria del local
   (tabla `order_counters`, con un incremento atómico que nunca repite números).
 - Total = suma de las líneas, con IVA incluido. Pagos, propinas y descuentos llegarán en sus tareas.
-- Pendiente (tarea 11b): cambios de estado, cancelación con motivo e historial.
+- **Estados**: `RECEIVED → PREPARING → READY → COMPLETED`, sin saltar pasos ni retroceder; se
+  cancela (con motivo) mientras no se haya entregado. `COMPLETED` y `CANCELLED` son finales
+  (`409 INVALID_STATUS_TRANSITION`). Cada cambio queda en `order_status_changes` (quién, de cuál a
+  cuál, cuándo y por qué), y la primera fila es la creación.
+- Si dos personas cambian el mismo pedido a la vez, solo una lo logra; la otra recibe
+  `409 ORDER_STATUS_CHANGED` (escritura condicional sobre el estado leído).
 
 ## Plataforma (personal de Restaurant OS)
 
@@ -314,7 +321,8 @@ Eventos registrados: `organization.created`, `organization.updated`, `branch.cre
 `branch.updated`, `role.created`, `role.updated`, `role.deleted`, `member.updated`, `member.invited`,
 `invitation.revoked`, `invitation.accepted`, `category.*`, `categories.reordered`, `product.*`,
 `products.reordered`, `modifier_group.*`, `modifier_option.*`, `modifier_options.reordered`,
-`branch_product.updated`, `branch_modifier_option.updated`, `order.created`,
+`branch_product.updated`, `branch_modifier_option.updated`, `order.created`, `order.status_changed`,
+`order.cancelled`,
 `organization.suspended`, `organization.reactivated`,
 `platform.admin_granted`, `platform.admin_revoked`,
 `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`, `auth.mfa_enabled`, `auth.mfa_disabled`,

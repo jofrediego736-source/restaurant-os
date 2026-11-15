@@ -4,11 +4,18 @@ import type { Tenant } from '../access-control/tenant.js';
 import { AuditService } from '../audit/audit.service.js';
 import { badRequest, conflict, isUniqueViolation } from '../common/errors.js';
 import { isUuid } from '../common/uuid.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { OrderStatus, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { businessDate, fromDateColumn, toDateColumn } from './business-date.js';
+import { canAdvance, canCancel, type AdvanceStatus } from './order-status.js';
 import { OrderPricingService } from './order-pricing.service.js';
-import type { CreateOrderInput, ListOrdersQuery, QuoteOrderInput } from './orders.schemas.js';
+import type {
+  AdvanceOrderInput,
+  CancelOrderInput,
+  CreateOrderInput,
+  ListOrdersQuery,
+  QuoteOrderInput,
+} from './orders.schemas.js';
 
 const BRANCH_NOT_FOUND = 'Sucursal no encontrada';
 const ORDER_NOT_FOUND = 'Pedido no encontrado';
@@ -20,6 +27,10 @@ const ORDER_DETAIL = {
   items: {
     orderBy: { position: 'asc' },
     include: { modifiers: { orderBy: { position: 'asc' } } },
+  },
+  statusChanges: {
+    orderBy: { id: 'asc' },
+    include: { changedBy: { select: { id: true, name: true } } },
   },
 } satisfies Prisma.OrderInclude;
 
@@ -118,6 +129,9 @@ export class OrdersService {
         if (modifiers.length > 0) {
           await tx.orderItemModifier.createMany({ data: modifiers });
         }
+        await tx.orderStatusChange.create({
+          data: { organizationId, orderId: order.id, toStatus: 'RECEIVED', changedByUserId: actorUserId },
+        });
         await this.audit.record(
           {
             action: 'order.created',
@@ -190,6 +204,90 @@ export class OrdersService {
     return orderResponse(order);
   }
 
+  /** Avanza el pedido al estado siguiente (en preparación, listo, entregado). */
+  async advance(
+    tenant: Tenant,
+    branchId: string,
+    orderId: string,
+    input: AdvanceOrderInput,
+    actorUserId: string,
+    ipAddress?: string,
+  ) {
+    return this.changeStatus(tenant, branchId, orderId, input.status, null, actorUserId, ipAddress);
+  }
+
+  /** Cancela el pedido con un motivo, si aún no se ha entregado. */
+  async cancel(
+    tenant: Tenant,
+    branchId: string,
+    orderId: string,
+    input: CancelOrderInput,
+    actorUserId: string,
+    ipAddress?: string,
+  ) {
+    return this.changeStatus(tenant, branchId, orderId, 'CANCELLED', input.reason, actorUserId, ipAddress);
+  }
+
+  /**
+   * Cambia el estado con una escritura condicional ("solo si sigue en el estado que leí"):
+   * si dos personas actúan a la vez sobre el mismo pedido, la segunda recibe 409 en vez de
+   * pisar el cambio de la primera.
+   */
+  private async changeStatus(
+    tenant: Tenant,
+    branchId: string,
+    orderId: string,
+    to: AdvanceStatus | 'CANCELLED',
+    reason: string | null,
+    actorUserId: string,
+    ipAddress?: string,
+  ) {
+    await this.findAccessibleBranch(tenant, branchId);
+    if (!isUuid(orderId)) {
+      throw new NotFoundException(ORDER_NOT_FOUND);
+    }
+    const organizationId = tenant.organizationId;
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: orderId, organizationId, branchId },
+        select: { id: true, status: true, number: true },
+      });
+      if (!order) {
+        throw new NotFoundException(ORDER_NOT_FOUND);
+      }
+      const allowed = to === 'CANCELLED' ? canCancel(order.status) : canAdvance(order.status, to);
+      if (!allowed) {
+        throw conflict(
+          'INVALID_STATUS_TRANSITION',
+          `El pedido #${order.number} está ${STATUS_LABEL[order.status]}: no se puede pasar a ${STATUS_LABEL[to]}`,
+        );
+      }
+      const { count } = await tx.order.updateMany({
+        where: { id: order.id, status: order.status },
+        data: { status: to },
+      });
+      if (count === 0) {
+        throw conflict('ORDER_STATUS_CHANGED', 'Otra persona cambió el estado del pedido recién: recarga e inténtalo de nuevo');
+      }
+      await tx.orderStatusChange.create({
+        data: { organizationId, orderId: order.id, fromStatus: order.status, toStatus: to, reason, changedByUserId: actorUserId },
+      });
+      await this.audit.record(
+        {
+          action: to === 'CANCELLED' ? 'order.cancelled' : 'order.status_changed',
+          organizationId,
+          actorUserId,
+          entityType: 'order',
+          entityId: order.id,
+          changes: { before: { status: order.status }, after: { status: to, ...(reason && { reason }) } },
+          ipAddress,
+        },
+        tx,
+      );
+    });
+    return this.get(tenant, branchId, orderId);
+  }
+
   /** El pedido ya creado con esa clave, si el contenido coincide; 422 si la clave se reutilizó. */
   private async findReplay(organizationId: string, idempotencyKey: string, requestHash: string) {
     const existing = await this.prisma.order.findUnique({
@@ -231,6 +329,15 @@ export class OrdersService {
     return branch;
   }
 }
+
+/** Estado en palabras, para los mensajes de error. */
+const STATUS_LABEL: Record<OrderStatus, string> = {
+  RECEIVED: 'recibido',
+  PREPARING: 'en preparación',
+  READY: 'listo',
+  COMPLETED: 'entregado',
+  CANCELLED: 'cancelado',
+};
 
 function assertAcceptingOrders(branch: { isActive: boolean; acceptingOrders: boolean }): void {
   if (!branch.isActive || !branch.acceptingOrders) {
@@ -294,6 +401,14 @@ function orderResponse(order: OrderWithDetail) {
         optionName: modifier.optionName,
         priceDelta: modifier.priceDelta,
       })),
+    })),
+    /** Historial de estados, del más antiguo al más reciente (la primera fila es la creación). */
+    history: order.statusChanges.map((change) => ({
+      fromStatus: change.fromStatus,
+      toStatus: change.toStatus,
+      reason: change.reason,
+      changedBy: change.changedBy,
+      createdAt: change.createdAt,
     })),
   };
 }

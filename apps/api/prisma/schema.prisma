@@ -66,6 +66,7 @@ model User {
   invitationsAccepted Invitation[] @relation("AcceptedBy")
   platformAdmin       PlatformAdmin?
   ordersCreated       Order[]      @relation("OrderCreatedBy")
+  orderStatusChanges  OrderStatusChange[]
 
   @@map("users")
 }
@@ -507,6 +508,7 @@ model Order {
   branch          Branch      @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
   createdBy       User?       @relation("OrderCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
   items           OrderItem[]
+  statusChanges   OrderStatusChange[]
 
   @@unique([organizationId, idempotencyKey])
   @@unique([branchId, businessDate, number])
@@ -562,4 +564,23 @@ model OrderItemModifier {
   @@index([organizationId, orderItemId])
   @@index([organizationId, optionId])
   @@map("order_item_modifiers")
+}
+
+/// Historial de estados de cada pedido: quién lo cambió, de cuál a cuál y cuándo.
+/// La primera fila (fromStatus null) es la creación. Sirve a cocina y para medir tiempos.
+model OrderStatusChange {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  orderId         String       @map("order_id") @db.Uuid
+  fromStatus      OrderStatus? @map("from_status")
+  toStatus        OrderStatus  @map("to_status")
+  /// Motivo, obligatorio al cancelar.
+  reason          String?      @db.VarChar(300)
+  changedByUserId String?      @map("changed_by_user_id") @db.Uuid
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  order           Order        @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+  changedBy       User?        @relation(fields: [changedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, orderId, id])
+  @@map("order_status_changes")
 }

@@ -7,9 +7,13 @@ import { RequirePermission } from '../access-control/require-permission.decorato
 import type { Tenant } from '../access-control/tenant.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import {
+  advanceOrderSchema,
+  cancelOrderSchema,
   createOrderSchema,
   listOrdersQuery,
   quoteOrderSchema,
+  type AdvanceOrderInput,
+  type CancelOrderInput,
   type CreateOrderInput,
   type ListOrdersQuery,
   type QuoteOrderInput,
@@ -66,5 +70,35 @@ export class OrdersController {
   @RequirePermission(PERMISSIONS.ORDERS_VIEW)
   get(@CurrentTenant() tenant: Tenant, @Param('branchId') branchId: string, @Param('orderId') orderId: string) {
     return this.orders.get(tenant, branchId, orderId);
+  }
+
+  /** `{ status }`: avanza al estado siguiente (PREPARING, READY o COMPLETED). */
+  @Post(':orderId/status')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission(PERMISSIONS.ORDERS_UPDATE_STATUS)
+  advance(
+    @CurrentTenant() tenant: Tenant,
+    @CurrentUser() user: AuthUser,
+    @Param('branchId') branchId: string,
+    @Param('orderId') orderId: string,
+    @Body({ schema: advanceOrderSchema }) body: AdvanceOrderInput,
+    @Ip() ip: string,
+  ) {
+    return this.orders.advance(tenant, branchId, orderId, body, user.id, ip);
+  }
+
+  /** `{ reason }`: cancela el pedido si aún no se ha entregado. */
+  @Post(':orderId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission(PERMISSIONS.ORDERS_CANCEL)
+  cancel(
+    @CurrentTenant() tenant: Tenant,
+    @CurrentUser() user: AuthUser,
+    @Param('branchId') branchId: string,
+    @Param('orderId') orderId: string,
+    @Body({ schema: cancelOrderSchema }) body: CancelOrderInput,
+    @Ip() ip: string,
+  ) {
+    return this.orders.cancel(tenant, branchId, orderId, body, user.id, ip);
   }
 }
