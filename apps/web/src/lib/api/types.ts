@@ -77,3 +77,21 @@ export type ModifierGroup = {
   productCount: number;
   options: ModifierOption[];
 };
+
+/** Catálogo visto desde una sucursal (GET /branches/:branchId/catalog). */
+export type BranchCatalog = {
+  branchId: string;
+  products: {
+    productId: string;
+    categoryId: string;
+    name: string;
+    isActive: boolean;
+    basePrice: number;
+    /** Precio propio de la sucursal; null = usa el precio base. */
+    branchPrice: number | null;
+    /** Precio que se cobra en la sucursal. */
+    price: number;
+    isAvailable: boolean;
+  }[];
+  options: { optionId: string; groupId: string; name: string; isActive: boolean; isAvailable: boolean }[];
+};

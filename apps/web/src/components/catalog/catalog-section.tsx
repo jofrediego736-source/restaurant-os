@@ -1,26 +1,50 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 import { useCurrentOrganization } from "@/components/panel/panel-shell";
 import { Alert } from "@/components/ui/alert";
+import { Spinner } from "@/components/ui/spinner";
 import { can } from "@/lib/permissions";
 
-/** Pestañas del catálogo. Editar productos y opciones exige catalog.manage. */
+/**
+ * Pestañas del catálogo. Productos y Opciones exigen catalog.manage. Por sucursal también la usa
+ * quien solo tiene catalog.availability (Cocina, Caja): entra directo ahí y solo marca agotados.
+ */
 export function CatalogSection({ children }: { children: ReactNode }) {
   const organization = useCurrentOrganization();
   const pathname = usePathname();
+  const router = useRouter();
+  const base = organization ? `/panel/${organization.id}/catalogo` : "";
+  const branchTab = `${base}/sucursal`;
+  const canManage = organization ? can(organization, "catalog.manage") : false;
+  const canAvailability = organization ? can(organization, "catalog.availability") : false;
+  const mustRedirect = !canManage && canAvailability && pathname !== branchTab;
+
+  useEffect(() => {
+    if (mustRedirect) {
+      router.replace(branchTab);
+    }
+  }, [mustRedirect, branchTab, router]);
+
   if (!organization) {
     return null;
   }
-  if (!can(organization, "catalog.manage")) {
-    return <Alert tone="error">No tienes permiso para editar el catálogo.</Alert>;
+  if (!canManage && !canAvailability) {
+    return <Alert tone="error">No tienes permiso para usar el catálogo.</Alert>;
   }
-  const base = `/panel/${organization.id}/catalogo`;
+  if (mustRedirect) {
+    return <Spinner />;
+  }
   const tabs = [
-    { label: "Productos", href: base },
-    { label: "Opciones", href: `${base}/opciones` },
+    ...(canManage
+      ? [
+          { label: "Productos", href: base },
+          { label: "Opciones", href: `${base}/opciones` },
+        ]
+      : []),
+    { label: "Por sucursal", href: branchTab },
   ];
   return (
     <div className="flex flex-col gap-6">

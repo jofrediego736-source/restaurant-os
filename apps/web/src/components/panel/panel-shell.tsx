@@ -23,7 +23,7 @@ type NavItem = {
  */
 const NAV_ITEMS: readonly NavItem[] = [
   { label: "Inicio", path: "" },
-  { label: "Catálogo", path: "catalogo", anyOf: ["catalog.manage"] },
+  { label: "Catálogo", path: "catalogo", anyOf: ["catalog.manage", "catalog.availability"] },
 ];
 
 /** El local de la URL, si la persona pertenece a él. */
