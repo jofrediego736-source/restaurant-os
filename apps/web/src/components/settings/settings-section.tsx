@@ -18,6 +18,8 @@ export function SettingsSection({ children }: { children: ReactNode }) {
     ? [
         { label: "Sucursales", href: base, permission: "branches.manage" },
         { label: "Medios de pago", href: `${base}/medios-de-pago`, permission: "payment_methods.manage" },
+        { label: "Personal", href: `${base}/personal`, permission: "members.manage" },
+        { label: "Roles", href: `${base}/roles`, permission: "roles.manage" },
       ].filter((tab) => can(organization, tab.permission))
     : [];
   const current = tabs.find((tab) => tab.href === pathname);

@@ -239,3 +239,49 @@ export type OrderDetail = Omit<OrderSummary, "itemCount"> & {
   }[];
   history: { fromStatus: OrderStatus | null; toStatus: OrderStatus; reason: string | null; changedBy: Person; createdAt: string }[];
 };
+
+// ─── Personal y roles ───────────────────────────────────────────────────────
+
+export type Member = {
+  id: string;
+  user: { id: string; name: string; email: string; isActive: boolean };
+  role: { id: string; name: string; isSystem: boolean };
+  status: "ACTIVE" | "SUSPENDED";
+  allBranches: boolean;
+  branches: { id: string; name: string }[];
+  createdAt: string;
+};
+
+export type Invitation = {
+  id: string;
+  email: string;
+  role: { id: string; name: string };
+  allBranches: boolean;
+  branchIds: string[];
+  expiresAt: string;
+  createdAt: string;
+};
+
+/** POST /invitations: el token viene una sola vez. */
+export type CreatedInvitation = { invitation: Invitation; token: string; acceptPath: string };
+
+/** GET /invitations/:token (pública). */
+export type InvitationPreview = {
+  organization: { name: string };
+  role: { name: string };
+  email: string;
+  expiresAt: string;
+  accountExists: boolean;
+};
+
+export type Role = {
+  id: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  permissions: string[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PermissionInfo = { key: string; description: string };

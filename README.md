@@ -135,6 +135,9 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | `/panel/[local]/caja` | Caja (`cash.operate` o `cash.view`): turnos, movimientos y cierre |
 | `/panel/[local]/ajustes` | Ajustes → Sucursales (`branches.manage`): crear, editar, pausar pedidos, archivar |
 | `/panel/[local]/ajustes/medios-de-pago` | Ajustes → Medios de pago (`payment_methods.manage`): crear, editar, ordenar, archivar, eliminar si nunca se usó |
+| `/panel/[local]/ajustes/personal` | Ajustes → Personal (`members.manage`): equipo, rol, sucursales, suspender; invitar y revocar invitaciones |
+| `/panel/[local]/ajustes/roles` | Ajustes → Roles (`roles.manage`): crear, editar permisos y eliminar; el Dueño solo se ve |
+| `/invitacion/[enlace]` | Pública: aceptar una invitación (cuenta nueva con nombre y contraseña, o ingresando con la cuenta existente) |
 | `/panel/[local]/catalogo` | Catálogo (`catalog.manage`): categorías y productos, con sus grupos de opciones |
 | `/panel/[local]/catalogo/opciones` | Grupos de opciones (Tamaño, Agregados…) y sus opciones |
 | `/panel/[local]/catalogo/sucursal` | Por sucursal: precio propio (`catalog.manage`) y agotados (`catalog.availability`); quien solo marca agotados entra directo aquí |
@@ -172,6 +175,12 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 - **Ajustes**: cada pestaña aparece solo con su permiso; quien entra a una que no puede usar va a
   la primera que sí. Medios de pago de cualquier POS: el tipo (efectivo, tarjeta, transferencia u
   otro) decide si exige turno de caja; el nombre es libre ("Tarjeta (Getnet)", "Junaeb"…).
+- **Invitaciones**: el enlace (`/invitacion/…`) se muestra una sola vez al crearla, para copiarlo y
+  enviarlo por WhatsApp o correo; Restaurant OS aún no envía correos. Quien ya tiene cuenta ingresa
+  con `/ingresar?volver=/invitacion/…` y vuelve a la invitación; `volver` solo acepta rutas de esta
+  misma web (nunca otro dominio).
+- **Roles**: los permisos se agrupan por área; los que la persona no tiene aparecen deshabilitados
+  (la API rechaza otorgarlos con `PERMISSION_ESCALATION`).
 - Pruebas: `pnpm --filter web test` (Vitest, lógica sin navegador).
 
 ## Endpoints

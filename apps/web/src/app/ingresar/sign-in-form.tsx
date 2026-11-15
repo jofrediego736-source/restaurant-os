@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { api, ApiError } from "@/lib/api/client";
 import type { Me, SignInResponse } from "@/lib/api/types";
+import { safeReturnPath } from "@/lib/return-path";
 
 /**
  * Ingreso en dos pasos: email y contraseña; luego, si la cuenta tiene segundo factor, el código
@@ -33,6 +34,11 @@ export function SignInForm() {
     }
   }
 
+  /** Después de ingresar: la ruta de `?volver=` (p. ej. una invitación) o el panel. */
+  function goNext() {
+    router.push(safeReturnPath(new URLSearchParams(window.location.search).get("volver")) ?? "/panel");
+  }
+
   async function signIn(form: FormData) {
     const result = await api<SignInResponse>("/auth/sign-in", {
       method: "POST",
@@ -42,7 +48,7 @@ export function SignInForm() {
       setStep("mfa");
       return;
     }
-    router.push("/panel");
+    goNext();
   }
 
   async function verify(form: FormData) {
@@ -51,7 +57,7 @@ export function SignInForm() {
       method: "POST",
       body: useRecoveryCode ? { recoveryCode: value } : { code: value },
     });
-    router.push("/panel");
+    goNext();
   }
 
   if (step === "mfa") {
