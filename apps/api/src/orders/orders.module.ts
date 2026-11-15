@@ -8,5 +8,7 @@ import { OrdersService } from './orders.service.js';
   imports: [AuditModule],
   controllers: [OrdersController],
   providers: [OrdersService, OrderPricingService],
+  /** Los pagos responden con el detalle del pedido actualizado. */
+  exports: [OrdersService],
 })
 export class OrdersModule {}

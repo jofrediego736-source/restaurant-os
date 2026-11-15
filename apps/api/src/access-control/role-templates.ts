@@ -36,6 +36,9 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
       PERMISSIONS.ORDERS_VIEW,
       PERMISSIONS.ORDERS_UPDATE_STATUS,
       PERMISSIONS.ORDERS_CANCEL,
+      PERMISSIONS.PAYMENTS_CREATE,
+      PERMISSIONS.PAYMENTS_VOID,
+      PERMISSIONS.PAYMENT_METHODS_MANAGE,
     ],
     isSystem: false,
   },
@@ -49,6 +52,8 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
       PERMISSIONS.ORDERS_VIEW,
       PERMISSIONS.ORDERS_UPDATE_STATUS,
       PERMISSIONS.ORDERS_CANCEL,
+      PERMISSIONS.PAYMENTS_CREATE,
+      PERMISSIONS.PAYMENTS_VOID,
     ],
     isSystem: false,
   },
@@ -60,6 +65,7 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
       PERMISSIONS.ORDERS_CREATE,
       PERMISSIONS.ORDERS_VIEW,
       PERMISSIONS.ORDERS_UPDATE_STATUS,
+      PERMISSIONS.PAYMENTS_CREATE,
     ],
     isSystem: false,
   },
@@ -88,4 +94,20 @@ export function buildDefaultRoles(organizationId: string) {
     permissions: [...template.permissions],
     isSystem: template.isSystem,
   }));
+}
+
+/**
+ * Medios de pago con los que parte cada local. Son solo ejemplos: el local los renombra,
+ * desactiva o agrega los suyos (por ejemplo, el nombre de su POS).
+ */
+export const DEFAULT_PAYMENT_METHODS = [
+  { name: 'Efectivo', kind: 'CASH', requiresReference: false },
+  { name: 'Tarjeta de débito', kind: 'CARD', requiresReference: false },
+  { name: 'Tarjeta de crédito', kind: 'CARD', requiresReference: false },
+  { name: 'Transferencia', kind: 'TRANSFER', requiresReference: false },
+] as const;
+
+/** Datos listos para `prisma.paymentMethod.createMany` al crear un local. */
+export function buildDefaultPaymentMethods(organizationId: string) {
+  return DEFAULT_PAYMENT_METHODS.map((method, sortOrder) => ({ organizationId, ...method, sortOrder }));
 }

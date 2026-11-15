@@ -170,6 +170,7 @@ describe('Pedidos (e2e)', () => {
     await prisma.membership.deleteMany({ where: byOrg });
     await prisma.role.deleteMany({ where: byOrg });
     await prisma.branch.deleteMany({ where: byOrg });
+    await prisma.paymentMethod.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();

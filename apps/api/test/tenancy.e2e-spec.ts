@@ -23,6 +23,7 @@ describe('Modelo multi-tenant (e2e)', () => {
     const byOrg = { organizationId: { in: created.orgIds } };
     await prisma.membership.deleteMany({ where: { OR: [byOrg, { userId: { in: created.userIds } }] } });
     await prisma.role.deleteMany({ where: byOrg });
+    await prisma.paymentMethod.deleteMany({ where: { organizationId: { in: created.orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: created.orgIds } } });
     await prisma.user.deleteMany({ where: { id: { in: created.userIds } } });
     await moduleRef.close();

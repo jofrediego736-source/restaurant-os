@@ -45,6 +45,7 @@ model Organization {
   products       Product[]
   modifierGroups ModifierGroup[]
   orders         Order[]
+  paymentMethods PaymentMethod[]
 
   @@map("organizations")
 }
@@ -67,6 +68,8 @@ model User {
   platformAdmin       PlatformAdmin?
   ordersCreated       Order[]      @relation("OrderCreatedBy")
   orderStatusChanges  OrderStatusChange[]
+  paymentsReceived    OrderPayment[] @relation("PaymentReceivedBy")
+  paymentsVoided      OrderPayment[] @relation("PaymentVoidedBy")
 
   @@map("users")
 }
@@ -496,6 +499,8 @@ model Order {
   notes           String?     @db.VarChar(500)
   subtotal        Int
   total           Int
+  /// Suma de los pagos vigentes (no anulados). Se actualiza en la misma transacción que cada pago.
+  paidAmount      Int         @default(0) @map("paid_amount")
   /// Clave enviada por el cliente (Idempotency-Key): un reintento devuelve el mismo pedido.
   idempotencyKey  String      @map("idempotency_key") @db.VarChar(100)
   /// SHA-256 de la petición original: la misma clave con otro contenido se rechaza.
@@ -509,6 +514,7 @@ model Order {
   createdBy       User?       @relation("OrderCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
   items           OrderItem[]
   statusChanges   OrderStatusChange[]
+  payments        OrderPayment[]
 
   @@unique([organizationId, idempotencyKey])
   @@unique([branchId, businessDate, number])
@@ -583,4 +589,72 @@ model OrderStatusChange {
 
   @@index([organizationId, orderId, id])
   @@map("order_status_changes")
+}
+
+// ─── Pagos ──────────────────────────────────────────────────────────────────
+// Se registra lo que se cobró (en efectivo o en el POS del local). No hay integración con
+// proveedores: cada local define sus propios medios de pago.
+
+enum PaymentMethodKind {
+  /// Efectivo: es lo único que se cuenta en el cajón al cerrar la caja.
+  CASH
+  CARD
+  TRANSFER
+  OTHER
+}
+
+/// Medio de pago definido por cada local ("Efectivo", "Débito Getnet", "Junaeb").
+model PaymentMethod {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  organizationId    String            @map("organization_id") @db.Uuid
+  name              String            @db.VarChar(60)
+  kind              PaymentMethodKind
+  /// Si al cobrar se exige el número de operación del comprobante.
+  requiresReference Boolean           @default(false) @map("requires_reference")
+  sortOrder         Int               @default(0) @map("sort_order")
+  /// false = archivado: ya no se ofrece al cobrar, pero se conserva en los pagos antiguos.
+  isActive          Boolean           @default(true) @map("is_active")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payments          OrderPayment[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+  @@map("payment_methods")
+}
+
+/// Pago (total o parcial) de un pedido. Nunca se borra: un pago mal registrado se anula con motivo.
+model OrderPayment {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  organizationId   String        @map("organization_id") @db.Uuid
+  orderId          String        @map("order_id") @db.Uuid
+  paymentMethodId  String        @map("payment_method_id") @db.Uuid
+  /// Monto abonado al pedido. La suma de los pagos vigentes nunca supera el total del pedido.
+  amount           Int
+  /// Propina registrada en el comprobante. No es parte del total del pedido.
+  tipAmount        Int           @default(0) @map("tip_amount")
+  /// Solo en efectivo: lo que entregó el cliente (para calcular el vuelto).
+  cashTendered     Int?          @map("cash_tendered")
+  /// Número de operación del comprobante, si el medio de pago lo pide.
+  reference        String?       @db.VarChar(100)
+  /// Clave anti-duplicado (Idempotency-Key) y huella de la petición, como en los pedidos.
+  idempotencyKey   String        @map("idempotency_key") @db.VarChar(100)
+  requestHash      String        @map("request_hash") @db.VarChar(64)
+  receivedByUserId String?       @map("received_by_user_id") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  voidedAt         DateTime?     @map("voided_at") @db.Timestamptz(3)
+  voidReason       String?       @map("void_reason") @db.VarChar(300)
+  voidedByUserId   String?       @map("voided_by_user_id") @db.Uuid
+  order            Order         @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+  /// Restrict: un medio de pago ya usado no se borra, se archiva.
+  method           PaymentMethod @relation(fields: [organizationId, paymentMethodId], references: [organizationId, id], onDelete: Restrict)
+  receivedBy       User?         @relation("PaymentReceivedBy", fields: [receivedByUserId], references: [id], onDelete: SetNull)
+  voidedBy         User?         @relation("PaymentVoidedBy", fields: [voidedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, id])
+  @@index([organizationId, orderId])
+  @@index([organizationId, paymentMethodId])
+  @@map("order_payments")
 }

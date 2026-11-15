@@ -57,13 +57,13 @@ sistema controla quién puede editar cada cosa mediante permisos.
 - **Roles**: cada local los crea, edita y elimina, y decide qué permisos tiene cada uno.
 - **Roles iniciales** (`role-templates.ts`): Dueño, Administrador, Encargado, Cajero, Mesero,
   Cocina, Repartidor y Contabilidad. Son solo un punto de partida: el local puede modificarlos.
-  Permisos iniciales del catálogo y los pedidos:
+  Permisos iniciales del catálogo, los pedidos y los pagos:
 
   | Rol | Permisos iniciales |
   |---|---|
-  | Administrador | además de los administrativos: `catalog.*` y `orders.*` (todos) |
-  | Encargado | `catalog.manage`, `catalog.availability`, `orders.create`, `orders.view`, `orders.update_status`, `orders.cancel` |
-  | Cajero | `catalog.availability`, `orders.create`, `orders.view`, `orders.update_status` |
+  | Administrador | además de los administrativos: `catalog.*`, `orders.*`, `payments.*` y `payment_methods.manage` (todos) |
+  | Encargado | `catalog.manage`, `catalog.availability`, `orders.*` (todos), `payments.create`, `payments.void` |
+  | Cajero | `catalog.availability`, `orders.create`, `orders.view`, `orders.update_status`, `payments.create` |
   | Mesero | `orders.create`, `orders.view` |
   | Cocina | `catalog.availability`, `orders.view`, `orders.update_status` | Las plantillas se aplican al crear un
   local; los locales ya existentes conservan sus roles y su Dueño asigna los permisos nuevos.
@@ -270,6 +270,42 @@ Cuerpo de un pedido:
 - Si dos personas cambian el mismo pedido a la vez, solo una lo logra; la otra recibe
   `409 ORDER_STATUS_CHANGED` (escritura condicional sobre el estado leído).
 
+## Pagos
+
+Se registra lo que se cobró: en efectivo o en el POS (máquina de tarjetas) del local, sea cual
+sea el proveedor. No hay integración con proveedores de pago todavía.
+
+**Medios de pago** (`/orgs/:organizationId/payment-methods`): cada local define los suyos
+(nombre, tipo `CASH`/`CARD`/`TRANSFER`/`OTHER`, si exige número de operación). Al registrarse
+parte con Efectivo, Tarjeta de débito, Tarjeta de crédito y Transferencia, que puede editar.
+Todo el personal los ve; editarlos exige `payment_methods.manage`. Uno ya usado no se borra
+(`409 PAYMENT_METHOD_IN_USE`): se archiva.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET, POST | `/payment-methods` | Listar (en el orden de la caja) / crear |
+| PUT | `/payment-methods/order` | `{ ids }`: orden en la caja, con la lista completa |
+| PATCH, DELETE | `/payment-methods/:methodId` | Editar o archivar / borrar si nunca se usó |
+
+**Pagos de un pedido** (`/orgs/:organizationId/branches/:branchId/orders/:orderId/payments`):
+
+| Método | Ruta | Permiso | Descripción |
+|---|---|---|---|
+| GET | `/` | `orders.view` | Pagos del pedido, incluidos los anulados |
+| POST | `/` | `payments.create` | `{ paymentMethodId, amount, tipAmount?, cashTendered?, reference? }`. Exige `Idempotency-Key` |
+| POST | `/:paymentId/void` | `payments.void` | `{ reason }`: anula el pago |
+
+- Un pedido se puede pagar en partes. La suma de los pagos vigentes nunca supera el total, aunque
+  lleguen a la vez (`409 AMOUNT_EXCEEDS_BALANCE`). El pedido informa `paidAmount`, `balance`
+  (lo que falta) y `paymentStatus` (`UNPAID`, `PARTIAL`, `PAID`).
+- **Propina**: se registra la que marcó el comprobante del POS, aparte del total del pedido.
+- **Efectivo**: con `cashTendered` (lo que entregó el cliente) se calcula el vuelto.
+- Un pago nunca se borra: se **anula con motivo**; la devolución del dinero se hace en el POS.
+  Un pedido con pagos no se puede cancelar hasta anularlos (`409 ORDER_HAS_PAYMENTS`).
+- **No incluye boleta electrónica**: requiere un proveedor autorizado por el SII y validar el IVA
+  con un contador; no se afirma cumplimiento tributario hasta verificarlo.
+- Pendiente (tarea 12b): apertura y cierre de caja.
+
 ## Plataforma (personal de Restaurant OS)
 
 Rutas `/platform/...` para administrar a los clientes del SaaS. Exigen **sesión con segundo factor
@@ -322,7 +358,7 @@ Eventos registrados: `organization.created`, `organization.updated`, `branch.cre
 `invitation.revoked`, `invitation.accepted`, `category.*`, `categories.reordered`, `product.*`,
 `products.reordered`, `modifier_group.*`, `modifier_option.*`, `modifier_options.reordered`,
 `branch_product.updated`, `branch_modifier_option.updated`, `order.created`, `order.status_changed`,
-`order.cancelled`,
+`order.cancelled`, `payment.recorded`, `payment.voided`, `payment_method.*`, `payment_methods.reordered`,
 `organization.suspended`, `organization.reactivated`,
 `platform.admin_granted`, `platform.admin_revoked`,
 `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`, `auth.mfa_enabled`, `auth.mfa_disabled`,

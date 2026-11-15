@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
-import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Tenant } from '../access-control/tenant.js';
 import { AuditService } from '../audit/audit.service.js';
-import { badRequest, conflict, isUniqueViolation } from '../common/errors.js';
+import { conflict, isUniqueViolation } from '../common/errors.js';
+import { assertIdempotencyKey, idempotencyKeyReused, requestHash as hashRequest } from '../common/idempotency.js';
 import { isUuid } from '../common/uuid.js';
 import type { OrderStatus, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,8 +19,6 @@ import type {
 
 const BRANCH_NOT_FOUND = 'Sucursal no encontrada';
 const ORDER_NOT_FOUND = 'Pedido no encontrado';
-/** Claves generadas por el cliente: un UUID o similar. */
-const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
 
 const ORDER_DETAIL = {
   createdBy: { select: { id: true, name: true } },
@@ -31,6 +29,14 @@ const ORDER_DETAIL = {
   statusChanges: {
     orderBy: { id: 'asc' },
     include: { changedBy: { select: { id: true, name: true } } },
+  },
+  payments: {
+    orderBy: { id: 'asc' },
+    include: {
+      method: { select: { id: true, name: true, kind: true } },
+      receivedBy: { select: { id: true, name: true } },
+      voidedBy: { select: { id: true, name: true } },
+    },
   },
 } satisfies Prisma.OrderInclude;
 
@@ -62,15 +68,10 @@ export class OrdersService {
     actorUserId: string,
     ipAddress?: string,
   ) {
-    if (!idempotencyKey || !IDEMPOTENCY_KEY.test(idempotencyKey)) {
-      throw badRequest(
-        'IDEMPOTENCY_KEY_REQUIRED',
-        'Envía la cabecera Idempotency-Key con un identificador único del pedido (8 a 100 letras, números, - o _)',
-      );
-    }
+    assertIdempotencyKey(idempotencyKey);
     const organizationId = tenant.organizationId;
     const branch = await this.findAccessibleBranch(tenant, branchId);
-    const requestHash = createHash('sha256').update(JSON.stringify({ branchId, input })).digest('hex');
+    const requestHash = hashRequest({ branchId, input });
 
     // Un reintento devuelve el pedido ya creado, aunque la sucursal haya pausado los pedidos después.
     const replay = await this.findReplay(organizationId, idempotencyKey, requestHash);
@@ -183,6 +184,8 @@ export class OrdersService {
       tableLabel: order.tableLabel,
       contactName: order.contactName,
       total: order.total,
+      paidAmount: order.paidAmount,
+      paymentStatus: paymentStatus(order),
       itemCount: order._count.items,
       createdAt: order.createdAt,
     }));
@@ -250,10 +253,16 @@ export class OrdersService {
     await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findFirst({
         where: { id: orderId, organizationId, branchId },
-        select: { id: true, status: true, number: true },
+        select: { id: true, status: true, number: true, paidAmount: true },
       });
       if (!order) {
         throw new NotFoundException(ORDER_NOT_FOUND);
+      }
+      if (to === 'CANCELLED' && order.paidAmount > 0) {
+        throw conflict(
+          'ORDER_HAS_PAYMENTS',
+          `El pedido #${order.number} tiene pagos registrados: anúlalos antes de cancelarlo`,
+        );
       }
       const allowed = to === 'CANCELLED' ? canCancel(order.status) : canAdvance(order.status, to);
       if (!allowed) {
@@ -262,12 +271,16 @@ export class OrdersService {
           `El pedido #${order.number} está ${STATUS_LABEL[order.status]}: no se puede pasar a ${STATUS_LABEL[to]}`,
         );
       }
+      // Al cancelar, además, solo si sigue sin pagos (un pago simultáneo no puede colarse).
       const { count } = await tx.order.updateMany({
-        where: { id: order.id, status: order.status },
+        where: { id: order.id, status: order.status, ...(to === 'CANCELLED' && { paidAmount: 0 }) },
         data: { status: to },
       });
       if (count === 0) {
-        throw conflict('ORDER_STATUS_CHANGED', 'Otra persona cambió el estado del pedido recién: recarga e inténtalo de nuevo');
+        throw conflict(
+          'ORDER_STATUS_CHANGED',
+          'Otra persona cambió el pedido recién (su estado o sus pagos): recarga e inténtalo de nuevo',
+        );
       }
       await tx.orderStatusChange.create({
         data: { organizationId, orderId: order.id, fromStatus: order.status, toStatus: to, reason, changedByUserId: actorUserId },
@@ -298,11 +311,7 @@ export class OrdersService {
       return null;
     }
     if (existing.requestHash !== requestHash) {
-      throw new UnprocessableEntityException({
-        statusCode: 422,
-        code: 'IDEMPOTENCY_KEY_REUSED',
-        message: 'Esa Idempotency-Key ya se usó para otro pedido: genera una nueva para cada pedido',
-      });
+      throw idempotencyKeyReused('pedido');
     }
     return orderResponse(existing);
   }
@@ -328,6 +337,15 @@ export class OrdersService {
     assertAcceptingOrders(branch);
     return branch;
   }
+}
+
+/** Sin pagar, pago parcial o pagado, según los pagos vigentes. */
+export function paymentStatus(order: { total: number; paidAmount: number }): 'UNPAID' | 'PARTIAL' | 'PAID' {
+  // Primero "pagado": un pedido de total $0 no tiene nada pendiente.
+  if (order.paidAmount >= order.total) {
+    return 'PAID';
+  }
+  return order.paidAmount > 0 ? 'PARTIAL' : 'UNPAID';
 }
 
 /** Estado en palabras, para los mensajes de error. */
@@ -383,6 +401,10 @@ function orderResponse(order: OrderWithDetail) {
     notes: order.notes,
     subtotal: order.subtotal,
     total: order.total,
+    paidAmount: order.paidAmount,
+    /** Lo que falta por pagar. */
+    balance: order.total - order.paidAmount,
+    paymentStatus: paymentStatus(order),
     createdBy: order.createdBy,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
@@ -401,6 +423,22 @@ function orderResponse(order: OrderWithDetail) {
         optionName: modifier.optionName,
         priceDelta: modifier.priceDelta,
       })),
+    })),
+    /** Pagos, incluidos los anulados (con su motivo). Las propinas no suman al total del pedido. */
+    payments: order.payments.map((payment) => ({
+      id: payment.id,
+      method: payment.method,
+      amount: payment.amount,
+      tipAmount: payment.tipAmount,
+      cashTendered: payment.cashTendered,
+      /** Vuelto entregado, si se pagó en efectivo indicando lo recibido. */
+      change: payment.cashTendered === null ? null : payment.cashTendered - payment.amount - payment.tipAmount,
+      reference: payment.reference,
+      receivedBy: payment.receivedBy,
+      createdAt: payment.createdAt,
+      voidedAt: payment.voidedAt,
+      voidReason: payment.voidReason,
+      voidedBy: payment.voidedBy,
     })),
     /** Historial de estados, del más antiguo al más reciente (la primera fila es la creación). */
     history: order.statusChanges.map((change) => ({

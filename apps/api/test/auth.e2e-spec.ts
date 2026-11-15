@@ -87,6 +87,7 @@ describe('Autenticación (e2e)', () => {
     });
     await prisma.role.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.branch.deleteMany({ where: { organizationId: { in: orgIds } } });
+    await prisma.paymentMethod.deleteMany({ where: { organizationId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();

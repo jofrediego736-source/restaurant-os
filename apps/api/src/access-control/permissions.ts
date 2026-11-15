@@ -28,6 +28,12 @@ export const PERMISSIONS = {
   ORDERS_UPDATE_STATUS: 'orders.update_status',
   /** Cancelar pedidos, con motivo. */
   ORDERS_CANCEL: 'orders.cancel',
+  /** Registrar pagos de pedidos (efectivo, POS, transferencia…). */
+  PAYMENTS_CREATE: 'payments.create',
+  /** Anular pagos mal registrados, con motivo. */
+  PAYMENTS_VOID: 'payments.void',
+  /** Crear y editar los medios de pago del local. */
+  PAYMENT_METHODS_MANAGE: 'payment_methods.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -45,6 +51,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'orders.view': 'Ver los pedidos de sus sucursales',
   'orders.update_status': 'Avanzar el estado de los pedidos (en preparación, listo, entregado)',
   'orders.cancel': 'Cancelar pedidos, indicando el motivo',
+  'payments.create': 'Registrar pagos de pedidos',
+  'payments.void': 'Anular pagos mal registrados, indicando el motivo',
+  'payment_methods.manage': 'Crear y editar los medios de pago del local',
 };
 
 export const ALL_PERMISSIONS: readonly Permission[] = Object.values(PERMISSIONS);

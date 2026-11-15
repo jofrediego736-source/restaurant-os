@@ -99,6 +99,7 @@ describe('Plataforma (e2e)', () => {
     await prisma.membership.deleteMany({ where: { organizationId } });
     await prisma.role.deleteMany({ where: { organizationId } });
     await prisma.branch.deleteMany({ where: { organizationId } });
+    await prisma.paymentMethod.deleteMany({ where: { organizationId } });
     await prisma.organization.deleteMany({ where: { id: organizationId } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();

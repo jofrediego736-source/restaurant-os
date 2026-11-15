@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { effectivePermissions } from '../access-control/permissions.js';
-import { buildDefaultRoles } from '../access-control/role-templates.js';
+import { buildDefaultPaymentMethods, buildDefaultRoles } from '../access-control/role-templates.js';
 import { AuditService } from '../audit/audit.service.js';
 import { DEFAULT_BRANCH_NAME } from '../branches/branches.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -18,7 +18,8 @@ export class AuthService {
   ) {}
 
   /**
-   * Crea el local, sus roles iniciales, su sucursal Principal, el usuario y su membresía como Dueño.
+   * Crea el local, sus roles y medios de pago iniciales, su sucursal Principal, el usuario y su
+   * membresía como Dueño.
    * Todo ocurre en una transacción, incluida la auditoría: si algo falla, no queda nada a medias.
    */
   async signUp(input: SignUpInput, ipAddress?: string): Promise<{ userId: string }> {
@@ -41,6 +42,7 @@ export class AuthService {
           data: { name: input.organizationName, slug: input.slug },
         });
         await tx.role.createMany({ data: buildDefaultRoles(organization.id) });
+        await tx.paymentMethod.createMany({ data: buildDefaultPaymentMethods(organization.id) });
         const ownerRole = await tx.role.findFirstOrThrow({
           where: { organizationId: organization.id, isSystem: true },
         });
