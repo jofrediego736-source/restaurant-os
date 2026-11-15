@@ -107,3 +107,79 @@ export type OrderQuote = {
 
 /** Lo que el punto de venta usa de un pedido recién creado. */
 export type CreatedOrder = { id: string; number: number; total: number };
+
+// ─── Pagos y caja ───────────────────────────────────────────────────────────
+
+export type PaymentMethodKind = "CASH" | "CARD" | "TRANSFER" | "OTHER";
+
+export type PaymentMethod = {
+  id: string;
+  name: string;
+  kind: PaymentMethodKind;
+  requiresReference: boolean;
+  isActive: boolean;
+  sortOrder: number;
+};
+
+/** Lo mínimo de un pedido para cobrarlo. */
+export type PayableOrder = { id: string; number: number; total: number; paidAmount: number };
+
+/** Turno de caja en la lista (GET /cash-sessions). */
+export type CashSessionSummary = {
+  id: string;
+  register: { id: string; name: string };
+  status: "OPEN" | "CLOSED";
+  openedBy: { id: string; name: string } | null;
+  openedAt: string;
+};
+
+export type CashRegister = {
+  id: string;
+  name: string;
+  isActive: boolean;
+  openSession: { id: string; openedAt: string; openedBy: { id: string; name: string } | null } | null;
+  /** Efectivo que quedó en el cajón al cerrar el turno anterior (fondo sugerido). */
+  suggestedOpeningFloat: number | null;
+};
+
+export type SessionTotals = {
+  byMethod: { methodId: string; name: string; kind: PaymentMethodKind; count: number; amount: number; tips: number }[];
+  salesTotal: number;
+  tipsTotal: number;
+  paymentsCount: number;
+  voidedCount: number;
+  cashIn: number;
+  cashOut: number;
+  expectedCash: number;
+};
+
+/** Detalle de un turno (GET /cash-sessions/:id). `totals` es null mientras está abierto y no se tiene cash.view. */
+export type CashSessionDetail = {
+  id: string;
+  register: { id: string; name: string };
+  status: "OPEN" | "CLOSED";
+  openingFloat: number;
+  openingNotes: string | null;
+  openedBy: { id: string; name: string } | null;
+  openedAt: string;
+  movements: { id: string; type: "IN" | "OUT"; amount: number; reason: string; createdBy: { id: string; name: string } | null; createdAt: string }[];
+  closing: {
+    closedBy: { id: string; name: string } | null;
+    closedAt: string;
+    countedCash: number;
+    expectedCash: number;
+    difference: number;
+    notes: string | null;
+    cashLeftInDrawer: number | null;
+  } | null;
+  totals: SessionTotals | null;
+};
+
+/** Turno en el historial: los montos solo vienen con cash.view. */
+export type ClosedSessionSummary = CashSessionSummary & {
+  closedBy: { id: string; name: string } | null;
+  closedAt: string | null;
+  countedCash?: number;
+  expectedCash?: number;
+  difference?: number;
+};

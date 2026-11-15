@@ -24,6 +24,7 @@ type NavItem = {
 const NAV_ITEMS: readonly NavItem[] = [
   { label: "Inicio", path: "" },
   { label: "Vender", path: "vender", anyOf: ["orders.create"] },
+  { label: "Caja", path: "caja", anyOf: ["cash.operate", "cash.view"] },
   { label: "Catálogo", path: "catalogo", anyOf: ["catalog.manage", "catalog.availability"] },
 ];
 

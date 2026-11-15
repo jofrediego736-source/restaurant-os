@@ -8,10 +8,12 @@ import { Card } from "@/components/ui/card";
 import { Drawer } from "@/components/ui/drawer";
 import { Spinner } from "@/components/ui/spinner";
 import { api, ApiError } from "@/lib/api/client";
-import type { Branch, BranchCatalog, Category, CreatedOrder, ModifierGroup, OrderQuote, ProductSummary } from "@/lib/api/types";
+import { PaymentDialog } from "@/components/payments/payment-dialog";
+import type { Branch, BranchCatalog, Category, CreatedOrder, ModifierGroup, OrderQuote, PayableOrder, ProductSummary } from "@/lib/api/types";
 import { readPreference, writePreference } from "@/lib/browser-storage";
 import { addLine, itemCount, removeLine, setNotes, setQuantity, toOrderItems, type CartLine } from "@/lib/cart";
 import { formatMoney } from "@/lib/format";
+import { can } from "@/lib/permissions";
 import { useAction } from "@/lib/use-action";
 import { useApiData } from "@/lib/use-api-data";
 import { CartPanel, type OrderDetails } from "./cart-panel";
@@ -46,7 +48,9 @@ export function PointOfSale() {
   const [orderKey, setOrderKey] = useState(() => crypto.randomUUID());
   const [picking, setPicking] = useState<SellableProduct | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
-  const [created, setCreated] = useState<CreatedOrder | null>(null);
+  // Último pedido creado, para cobrarlo (o ver que quedó pagado).
+  const [created, setCreated] = useState<PayableOrder | null>(null);
+  const [paying, setPaying] = useState(false);
   const confirm = useAction();
 
   const sellable = useMemo(
@@ -125,7 +129,7 @@ export function PointOfSale() {
         body,
         headers: { "Idempotency-Key": orderKey },
       });
-      setCreated(order);
+      setCreated({ id: order.id, number: order.number, total: order.total, paidAmount: 0 });
     });
     if (ok) {
       setLines([]);
@@ -185,7 +189,15 @@ export function PointOfSale() {
 
       {created && (
         <Alert tone="success">
-          Pedido <strong>#{created.number}</strong> creado por {formatMoney(created.total)}.
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Pedido <strong>#{created.number}</strong> por {formatMoney(created.total)}
+              {created.paidAmount >= created.total ? " · pagado" : created.paidAmount > 0 ? ` · falta ${formatMoney(created.total - created.paidAmount)}` : " · sin pagar"}
+            </span>
+            {can(organization, "payments.create") && created.paidAmount < created.total && (
+              <Button onClick={() => setPaying(true)}>Cobrar ahora</Button>
+            )}
+          </div>
         </Alert>
       )}
 
@@ -220,6 +232,15 @@ export function PointOfSale() {
         </div>
       )}
 
+      {paying && created && (
+        <PaymentDialog
+          organization={organization}
+          branchId={branch.id}
+          order={created}
+          onClose={() => setPaying(false)}
+          onPaid={setCreated}
+        />
+      )}
       {picking && <OptionsDialog product={picking} onClose={() => setPicking(null)} onAdd={(ids, names) => add(picking, ids, names)} />}
     </div>
   );

@@ -151,6 +151,14 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
   para no consultar en cada toque); la pantalla no tiene lógica de precios propia. Cada pedido
   lleva su `Idempotency-Key`: si se corta la conexión al confirmar, el reintento no lo duplica.
   La sucursal elegida se recuerda en ese navegador.
+- **Cobro** (`payments.create`): total o en partes, con propina, vuelto en efectivo y número de
+  operación si el medio lo exige. El efectivo va al turno de caja abierto de la persona (o se
+  elige uno); quien no opera caja solo ve los medios que no van al cajón.
+- **Caja** (`cash.operate` o `cash.view`): cajas de la sucursal con su estado, abrir turno con el
+  fondo sugerido (lo que quedó en el cajón al cerrar el anterior), entradas y salidas de efectivo
+  con motivo, y cierre con el efectivo contado. Cierre ciego: lo esperado y los totales solo los ve
+  quien tiene `cash.view`; el cajero ve la diferencia al cerrar. Con `cash_registers.manage` se
+  agregan, archivan y reactivan cajas. Historial de los últimos 20 cierres.
 - Pruebas: `pnpm --filter web test` (Vitest, lógica sin navegador).
 
 ## Endpoints
