@@ -30,6 +30,7 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
       PERMISSIONS.MEMBERS_MANAGE,
       PERMISSIONS.BRANCHES_MANAGE,
       PERMISSIONS.AUDIT_VIEW,
+      PERMISSIONS.REPORTS_VIEW,
       PERMISSIONS.CATALOG_MANAGE,
       PERMISSIONS.CATALOG_AVAILABILITY,
       PERMISSIONS.ORDERS_CREATE,
@@ -92,7 +93,7 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
   {
     name: 'Contabilidad',
     description: 'Reportes, finanzas y cierres de caja.',
-    permissions: [PERMISSIONS.CASH_VIEW],
+    permissions: [PERMISSIONS.CASH_VIEW, PERMISSIONS.REPORTS_VIEW],
     isSystem: false,
   },
 ];

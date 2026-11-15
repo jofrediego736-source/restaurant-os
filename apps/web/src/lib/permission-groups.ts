@@ -6,6 +6,7 @@ const GROUPS: { label: string; prefixes: string[] }[] = [
   { label: "Pedidos", prefixes: ["orders"] },
   { label: "Pagos", prefixes: ["payments", "payment_methods"] },
   { label: "Caja", prefixes: ["cash", "cash_registers"] },
+  { label: "Reportes", prefixes: ["reports"] },
   { label: "Administración", prefixes: ["organization", "roles", "members", "branches", "audit"] },
 ];
 

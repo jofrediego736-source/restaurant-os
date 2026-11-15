@@ -61,12 +61,12 @@ sistema controla quién puede editar cada cosa mediante permisos.
 
   | Rol | Permisos iniciales |
   |---|---|
-  | Administrador | además de los administrativos: `catalog.*`, `orders.*`, `payments.*`, `payment_methods.manage`, `cash.*` y `cash_registers.manage` (todos) |
+  | Administrador | además de los administrativos: `reports.view`, `catalog.*`, `orders.*`, `payments.*`, `payment_methods.manage`, `cash.*` y `cash_registers.manage` (todos) |
   | Encargado | `catalog.*`, `orders.*`, `payments.*`, `cash.operate`, `cash.view`, `cash_registers.manage` |
   | Cajero | `catalog.availability`, `orders.create`, `orders.view`, `orders.update_status`, `payments.create`, `cash.operate` |
   | Mesero | `orders.create`, `orders.view` |
   | Cocina | `catalog.availability`, `orders.view`, `orders.update_status` |
-  | Contabilidad | `cash.view` | Las plantillas se aplican al crear un
+  | Contabilidad | `cash.view`, `reports.view` | Las plantillas se aplican al crear un
   local; los locales ya existentes conservan sus roles y su Dueño asigna los permisos nuevos.
 - **Dueño** es un rol de sistema: tiene todos los permisos (incluidos los futuros) y no se puede
   editar ni eliminar, para que un local nunca quede sin administrador.
@@ -133,6 +133,7 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | `/panel/[local]/vender` | Punto de venta (`orders.create`): se adapta a celular, tablet (vertical u horizontal) y computador |
 | `/panel/[local]/pedidos` | Pedidos (`orders.view`): filtros, detalle, avanzar estado, cobrar, anular pagos y cancelar |
 | `/panel/[local]/cocina` | Cocina (`orders.view`; avanzar con `orders.update_status`): pedidos activos en columnas, tiempo de espera por colores, sonido al llegar uno nuevo |
+| `/panel/[local]/reportes` | Reportes (`reports.view`): ventas, cobros, productos, horas, sucursales y caja de un período; cada sección se descarga en CSV para Excel |
 | `/panel/[local]/caja` | Caja (`cash.operate` o `cash.view`): turnos, movimientos y cierre |
 | `/panel/[local]/ajustes` | Ajustes → Sucursales (`branches.manage`): crear, editar, pausar pedidos, archivar |
 | `/panel/[local]/ajustes/medios-de-pago` | Ajustes → Medios de pago (`payment_methods.manage`): crear, editar, ordenar, archivar, eliminar si nunca se usó |
@@ -182,6 +183,13 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
   enviarlo por WhatsApp o correo; Restaurant OS aún no envía correos. Quien ya tiene cuenta ingresa
   con `/ingresar?volver=/invitacion/…` y vuelve a la invitación; `volver` solo acepta rutas de esta
   misma web (nunca otro dominio).
+- **Reportes**: *Ventas* = pedidos no cancelados por día del negocio; *Cobrado* y *Propinas* =
+  pagos vigentes registrados en el período (un pedido de ayer cobrado hoy suma a lo cobrado de
+  hoy). Montos con IVA: es un reporte de gestión, no un documento tributario. Se calcula en la base
+  de datos con consultas agregadas (índices en `orders(organization_id, business_date)` y
+  `order_payments(organization_id, created_at)`). El CSV usa `;` y BOM para que el Excel en
+  español lo abra con doble clic. `reports.view` viene en las plantillas de Administrador y
+  Contabilidad para locales nuevos; en los existentes, el Dueño lo asigna en Ajustes → Roles.
 - **Cocina**: pensada para una tablet o un televisor. Consulta los pedidos activos cada 5 segundos
   (sin filtro de día: un pedido de anoche aún abierto también se ve); si se corta la conexión,
   conserva los últimos y lo avisa. Columnas en pantallas anchas y pestañas en las angostas; el más
@@ -217,6 +225,7 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
 | GET | `/orgs/:organizationId` | Datos del local (zona horaria, moneda), más el rol y los permisos del usuario |
 | PATCH | `/orgs/:organizationId` | Cambia nombre, zona horaria o moneda (`organization.manage`) |
 | GET | `/orgs/:organizationId/audit-logs` | Registro de actividad del local, paginado (`audit.view`). Filtros: `area` (`catalog`, `orders`, `payments`, `cash`, `team`, `branches`, `organization`), `actorUserId`, `date` (AAAA-MM-DD en la zona horaria del local, incluidos los días con cambio de hora) |
+| GET | `/orgs/:organizationId/reports/sales` | Reporte de ventas (`reports.view`): `from` y `to` (AAAA-MM-DD, máximo 92 días) y `branchId` opcional (sin ella, las sucursales de la persona). Resumen, por día, por hora, por medio de pago, productos, sucursales y caja |
 | GET | `/orgs/:organizationId/branches` | Sucursales a las que el usuario tiene acceso |
 | POST | `/orgs/:organizationId/branches` | Crea una sucursal (`branches.manage`) |
 | GET | `/orgs/:organizationId/branches/:branchId` | Detalle de una sucursal |

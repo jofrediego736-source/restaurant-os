@@ -16,6 +16,8 @@ export const PERMISSIONS = {
   BRANCHES_MANAGE: 'branches.manage',
   /** Consultar el registro de actividad del local. */
   AUDIT_VIEW: 'audit.view',
+  /** Ver los reportes de ventas, cobros, productos y caja de las sucursales asignadas. */
+  REPORTS_VIEW: 'reports.view',
   /** Crear y editar categorías, productos, grupos de opciones y precios. */
   CATALOG_MANAGE: 'catalog.manage',
   /** Marcar productos y opciones como agotados o disponibles en las sucursales asignadas. */
@@ -51,6 +53,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'members.manage': 'Gestionar el personal: roles, sucursales y suspensiones',
   'branches.manage': 'Crear y editar sucursales, y pausar sus pedidos',
   'audit.view': 'Consultar el registro de actividad',
+  'reports.view': 'Ver los reportes de ventas, cobros, productos y caja',
   'catalog.manage': 'Editar el catálogo: categorías, productos, opciones y precios',
   'catalog.availability': 'Marcar productos y opciones como agotados en sus sucursales',
   'orders.create': 'Tomar pedidos en sus sucursales',

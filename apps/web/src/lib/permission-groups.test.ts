@@ -8,13 +8,13 @@ describe("groupPermissions", () => {
       { key: "cash_registers.manage", description: "" },
       { key: "orders.view", description: "" },
       { key: "payment_methods.manage", description: "" },
-      { key: "reports.view", description: "" },
+      { key: "inventory.view", description: "" },
     ]);
     expect(groups.map((group) => [group.label, group.permissions.map((p) => p.key)])).toEqual([
       ["Pedidos", ["orders.view"]],
       ["Pagos", ["payment_methods.manage"]],
       ["Caja", ["cash.view", "cash_registers.manage"]],
-      ["Otros", ["reports.view"]],
+      ["Otros", ["inventory.view"]],
     ]);
   });
 });

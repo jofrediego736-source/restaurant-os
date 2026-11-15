@@ -309,3 +309,30 @@ export type KitchenOrder = OrderSummary & {
   notes: string | null;
   items: { id: string; productName: string; quantity: number; notes: string | null; modifiers: { groupName: string; optionName: string }[] }[];
 };
+
+// ─── Reportes ───────────────────────────────────────────────────────────────
+
+/** GET /reports/sales: ventas por día del negocio; cobrado y propinas por fecha de pago. */
+export type SalesReport = {
+  from: string;
+  to: string;
+  branchId: string | null;
+  timeZone: string;
+  summary: {
+    orders: number;
+    sales: number;
+    averageTicket: number;
+    collected: number;
+    tips: number;
+    outstanding: number;
+    cancelledCount: number;
+    cancelledAmount: number;
+    voidedPayments: number;
+  };
+  byDay: { date: string; orders: number; sales: number }[];
+  byHour: { hour: number; orders: number; sales: number }[];
+  byMethod: { methodId: string; name: string; kind: PaymentMethodKind; count: number; amount: number; tips: number }[];
+  products: { productId: string; name: string; quantity: number; amount: number }[];
+  byBranch: { branchId: string; name: string; orders: number; sales: number }[];
+  cash: { closedSessions: number; sessionsWithDifference: number; shortage: number; surplus: number; net: number };
+};

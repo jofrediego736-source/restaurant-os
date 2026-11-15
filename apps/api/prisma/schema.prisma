@@ -526,6 +526,8 @@ model Order {
   @@unique([organizationId, id])
   /// Listado de pedidos de una sucursal, del más reciente al más antiguo.
   @@index([organizationId, branchId, id])
+  /// Reportes: pedidos de un rango de días del negocio.
+  @@index([organizationId, businessDate])
   @@map("orders")
 }
 
@@ -668,6 +670,8 @@ model OrderPayment {
   @@index([organizationId, orderId])
   @@index([organizationId, paymentMethodId])
   @@index([cashSessionId])
+  /// Reportes: pagos registrados en un rango de fechas.
+  @@index([organizationId, createdAt])
   @@map("order_payments")
 }
 

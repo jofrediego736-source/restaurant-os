@@ -27,6 +27,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { label: "Pedidos", path: "pedidos", anyOf: ["orders.view"] },
   { label: "Cocina", path: "cocina", anyOf: ["orders.view"] },
   { label: "Caja", path: "caja", anyOf: ["cash.operate", "cash.view"] },
+  { label: "Reportes", path: "reportes", anyOf: ["reports.view"] },
   { label: "Catálogo", path: "catalogo", anyOf: ["catalog.manage", "catalog.availability"] },
   { label: "Ajustes", path: "ajustes", anyOf: ["branches.manage", "payment_methods.manage", "members.manage", "roles.manage", "audit.view"] },
 ];
