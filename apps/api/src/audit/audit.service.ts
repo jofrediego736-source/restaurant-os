@@ -40,6 +40,7 @@ export type AuditAction =
   | 'cash_register.created'
   | 'cash_register.updated'
   | 'cash_session.opened'
+  | 'cash_session.closed'
   | 'cash_movement.recorded'
   | 'role.created'
   | 'role.updated'

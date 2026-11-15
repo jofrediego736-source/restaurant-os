@@ -322,6 +322,7 @@ Rutas bajo `/orgs/:organizationId/branches/:branchId`:
 | POST | `/cash-sessions` | `cash.operate` | `{ registerId, openingFloat, notes? }`: abre un turno |
 | GET | `/cash-sessions`, `/cash-sessions/:sessionId` | `cash.operate` o `cash.view` | Turnos / detalle con movimientos |
 | POST | `/cash-sessions/:sessionId/movements` | `cash.operate` | `{ type: IN \| OUT, amount, reason }`: efectivo que entra o sale sin ser venta |
+| POST | `/cash-sessions/:sessionId/close` | `cash.operate` | `{ countedCash, notes?, cashLeftInDrawer? }`: cierra y cuadra el turno |
 
 - **Cierre ciego**: lo esperado y los totales del turno (`totals`) solo los ve quien tiene
   `cash.view`; quien solo opera la caja cuenta el efectivo sin saber cuánto debería haber.
@@ -329,7 +330,17 @@ Rutas bajo `/orgs/:organizationId/branches/:branchId`:
   pagos anulados no suman; el vuelto no cuenta.
 - Pagos y movimientos bloquean la fila del turno (`FOR UPDATE`), para que un cierre simultáneo
   no los deje fuera de la cuadratura.
-- Pendiente (tarea 12c): cierre con conteo, diferencia y resumen, e historial de cierres.
+- **Cierre**: se ingresa el efectivo contado; el sistema calcula lo esperado y la diferencia
+  (contado − esperado: negativo = faltante). Si no es cero, el comentario es obligatorio
+  (`400 CLOSING_NOTES_REQUIRED`). Se guarda un **resumen inmutable** (totales por medio de pago,
+  propinas, pagos, anulados, movimientos) y el turno no se reabre: la caja se abre en un turno nuevo.
+- Ya cerrado, quien cerró ve la diferencia y el resumen. En el historial (`GET /cash-sessions?status=CLOSED`)
+  los montos solo los ve quien tiene `cash.view`.
+- `cashLeftInDrawer`: efectivo que queda en el cajón; la lista de cajas lo sugiere como fondo
+  (`suggestedOpeningFloat`) al abrir el turno siguiente.
+- Un pago en efectivo de un turno cerrado **no se anula** (`409 CASH_SESSION_CLOSED`): la
+  devolución se registra como salida de efectivo en un turno abierto. Un pago con tarjeta sí se
+  anula (la devolución se hace en el POS) y el resumen guardado del turno no cambia.
 
 ## Plataforma (personal de Restaurant OS)
 
@@ -384,7 +395,7 @@ Eventos registrados: `organization.created`, `organization.updated`, `branch.cre
 `products.reordered`, `modifier_group.*`, `modifier_option.*`, `modifier_options.reordered`,
 `branch_product.updated`, `branch_modifier_option.updated`, `order.created`, `order.status_changed`,
 `order.cancelled`, `payment.recorded`, `payment.voided`, `payment_method.*`, `payment_methods.reordered`, `cash_register.*`, `cash_session.opened`,
-`cash_movement.recorded`,
+`cash_movement.recorded`, `cash_session.closed`,
 `organization.suspended`, `organization.reactivated`,
 `platform.admin_granted`, `platform.admin_revoked`,
 `auth.signed_in`, `auth.signed_out`, `auth.signed_out_everywhere`, `auth.mfa_enabled`, `auth.mfa_disabled`,

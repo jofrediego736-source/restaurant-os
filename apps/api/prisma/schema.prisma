@@ -71,6 +71,7 @@ model User {
   paymentsReceived    OrderPayment[] @relation("PaymentReceivedBy")
   paymentsVoided      OrderPayment[] @relation("PaymentVoidedBy")
   cashSessionsOpened  CashSession[]  @relation("CashSessionOpenedBy")
+  cashSessionsClosed  CashSession[]  @relation("CashSessionClosedBy")
   cashMovements       CashMovement[]
 
   @@map("users")
@@ -711,9 +712,25 @@ model CashSession {
   openingNotes   String?           @map("opening_notes") @db.VarChar(300)
   openedByUserId String?           @map("opened_by_user_id") @db.Uuid
   openedAt       DateTime          @default(now()) @map("opened_at") @db.Timestamptz(3)
+  // Cierre: se completa una sola vez y ya no cambia.
+  closedByUserId   String?   @map("closed_by_user_id") @db.Uuid
+  closedAt         DateTime? @map("closed_at") @db.Timestamptz(3)
+  /// Efectivo contado en el cajón al cerrar.
+  countedCash      Int?      @map("counted_cash")
+  /// Efectivo que debería haber, calculado al cerrar.
+  expectedCash     Int?      @map("expected_cash")
+  /// countedCash − expectedCash: negativo = faltante, positivo = sobrante.
+  difference       Int?
+  /// Comentario del cierre; obligatorio si la diferencia no es cero.
+  closingNotes     String?   @map("closing_notes") @db.VarChar(500)
+  /// Efectivo que queda en el cajón para el turno siguiente (se sugiere como fondo al abrir).
+  cashLeftInDrawer Int?      @map("cash_left_in_drawer")
+  /// Resumen guardado al cerrar (totales por medio de pago, propinas, movimientos). Inmutable.
+  summary          Json?
   branch         Branch            @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
   register       CashRegister      @relation(fields: [organizationId, registerId], references: [organizationId, id], onDelete: Restrict)
   openedBy       User?             @relation("CashSessionOpenedBy", fields: [openedByUserId], references: [id], onDelete: SetNull)
+  closedBy       User?             @relation("CashSessionClosedBy", fields: [closedByUserId], references: [id], onDelete: SetNull)
   payments       OrderPayment[]
   movements      CashMovement[]
 

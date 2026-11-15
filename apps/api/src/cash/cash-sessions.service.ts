@@ -2,19 +2,25 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { hasPermission, PERMISSIONS } from '../access-control/permissions.js';
 import type { Tenant } from '../access-control/tenant.js';
 import { AuditService } from '../audit/audit.service.js';
-import { conflict, forbidden, isUniqueViolation } from '../common/errors.js';
+import { badRequest, conflict, forbidden, isUniqueViolation } from '../common/errors.js';
 import { isUuid } from '../common/uuid.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { findBranch } from './cash-registers.service.js';
-import { computeSessionTotals } from './cash-totals.js';
-import type { CashMovementInput, ListCashSessionsQuery, OpenCashSessionInput } from './cash.schemas.js';
+import { computeSessionTotals, type SessionTotals } from './cash-totals.js';
+import type {
+  CashMovementInput,
+  CloseCashSessionInput,
+  ListCashSessionsQuery,
+  OpenCashSessionInput,
+} from './cash.schemas.js';
 
 const NOT_FOUND = 'Turno de caja no encontrado';
 
 const SESSION_DETAIL = {
   register: { select: { id: true, name: true } },
   openedBy: { select: { id: true, name: true } },
+  closedBy: { select: { id: true, name: true } },
   movements: {
     orderBy: { id: 'asc' },
     include: { createdBy: { select: { id: true, name: true } } },
@@ -102,14 +108,27 @@ export class CashSessionsService {
       },
       orderBy: { id: 'desc' },
       take: limit + 1,
-      include: { register: { select: { id: true, name: true } }, openedBy: { select: { id: true, name: true } } },
+      include: {
+        register: { select: { id: true, name: true } },
+        openedBy: { select: { id: true, name: true } },
+        closedBy: { select: { id: true, name: true } },
+      },
     });
+    const canSeeAmounts = hasPermission(tenant.role, PERMISSIONS.CASH_VIEW);
     const items = rows.slice(0, limit).map((session) => ({
       id: session.id,
       register: session.register,
       status: session.status,
       openedBy: session.openedBy,
       openedAt: session.openedAt,
+      closedBy: session.closedBy,
+      closedAt: session.closedAt,
+      // Historial de cierres: los montos solo para quien supervisa.
+      ...(canSeeAmounts && {
+        countedCash: session.countedCash,
+        expectedCash: session.expectedCash,
+        difference: session.difference,
+      }),
     }));
     return { items, nextCursor: rows.length > limit ? items.at(-1)?.id ?? null : null };
   }
@@ -178,6 +197,78 @@ export class CashSessionsService {
     });
     return this.get(tenant, branchId, sessionId);
   }
+
+  /**
+   * Cierra el turno: con el efectivo contado calcula lo esperado y la diferencia, y guarda un
+   * resumen que ya no cambia. Bloquea la fila del turno, así un pago o movimiento simultáneo
+   * queda dentro del cierre (si llegó antes) o es rechazado (si llegó después).
+   */
+  async close(
+    tenant: Tenant,
+    branchId: string,
+    sessionId: string,
+    input: CloseCashSessionInput,
+    actorUserId: string,
+    ipAddress?: string,
+  ) {
+    const organizationId = tenant.organizationId;
+    await findBranch(this.prisma, tenant, branchId);
+    if (!isUuid(sessionId)) {
+      throw new NotFoundException(NOT_FOUND);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<{ id: string; status: string }[]>`
+        SELECT id, status FROM cash_sessions
+        WHERE id = ${sessionId}::uuid AND organization_id = ${organizationId}::uuid AND branch_id = ${branchId}::uuid
+        FOR UPDATE`;
+      if (!locked) {
+        throw new NotFoundException(NOT_FOUND);
+      }
+      if (locked.status !== 'OPEN') {
+        throw conflict('CASH_SESSION_CLOSED', 'El turno de caja ya está cerrado');
+      }
+      const session = await tx.cashSession.findUniqueOrThrow({ where: { id: sessionId }, include: SESSION_DETAIL });
+      const totals = computeSessionTotals(session.openingFloat, session.payments, session.movements);
+      const difference = input.countedCash - totals.expectedCash;
+      const notes = input.notes ? input.notes : null;
+      if (difference !== 0 && !notes) {
+        throw badRequest(
+          'CLOSING_NOTES_REQUIRED',
+          `La caja no cuadra (${difference > 0 ? 'sobran' : 'faltan'} $${Math.abs(difference)}): explica la diferencia en el comentario`,
+        );
+      }
+      await tx.cashSession.update({
+        where: { id: sessionId },
+        data: {
+          status: 'CLOSED',
+          openRegisterId: null,
+          closedByUserId: actorUserId,
+          closedAt: new Date(),
+          countedCash: input.countedCash,
+          expectedCash: totals.expectedCash,
+          difference,
+          closingNotes: notes,
+          cashLeftInDrawer: input.cashLeftInDrawer ?? null,
+          summary: totals as unknown as Prisma.InputJsonObject,
+        },
+      });
+      await this.audit.record(
+        {
+          action: 'cash_session.closed',
+          organizationId,
+          actorUserId,
+          entityType: 'cash_session',
+          entityId: sessionId,
+          changes: {
+            after: { countedCash: input.countedCash, expectedCash: totals.expectedCash, difference, notes },
+          },
+          ipAddress,
+        },
+        tx,
+      );
+    });
+    return this.get(tenant, branchId, sessionId);
+  }
 }
 
 /** Ver turnos exige operar la caja (cash.operate) o supervisarla (cash.view). */
@@ -206,8 +297,28 @@ function toResponse(session: SessionWithDetail, canSeeTotals: boolean) {
       createdAt: movement.createdAt,
     })),
   };
-  if (!canSeeTotals) {
-    return { ...base, totals: null };
+  if (session.status === 'CLOSED') {
+    // Ya cerrado, el cierre ciego terminó: quien cerró ve la diferencia y el resumen guardado.
+    return {
+      ...base,
+      closing: {
+        closedBy: session.closedBy,
+        closedAt: session.closedAt,
+        countedCash: session.countedCash,
+        expectedCash: session.expectedCash,
+        difference: session.difference,
+        notes: session.closingNotes,
+        cashLeftInDrawer: session.cashLeftInDrawer,
+      },
+      totals: session.summary as unknown as SessionTotals,
+    };
   }
-  return { ...base, totals: computeSessionTotals(session.openingFloat, session.payments, session.movements) };
+  if (!canSeeTotals) {
+    return { ...base, closing: null, totals: null };
+  }
+  return {
+    ...base,
+    closing: null,
+    totals: computeSessionTotals(session.openingFloat, session.payments, session.movements),
+  };
 }

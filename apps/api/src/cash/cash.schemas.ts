@@ -40,6 +40,19 @@ export const cashMovementSchema = z.object({
     .max(300, { error: 'El motivo no puede superar los 300 caracteres' }),
 });
 
+/** Cierre: el efectivo contado y, si no cuadra, un comentario (lo exige el servicio). */
+export const closeCashSessionSchema = z
+  .object({
+    countedCash: amount('El efectivo contado', 0),
+    notes: z.string().trim().max(500, { error: 'El comentario no puede superar los 500 caracteres' }).optional(),
+    /** Efectivo que queda en el cajón para el turno siguiente. El resto se retira. */
+    cashLeftInDrawer: amount('El efectivo que queda en el cajón', 0).optional(),
+  })
+  .refine((input) => input.cashLeftInDrawer === undefined || input.cashLeftInDrawer <= input.countedCash, {
+    error: 'No puede quedar en el cajón más efectivo que el contado',
+    path: ['cashLeftInDrawer'],
+  });
+
 export const listCashSessionsQuery = z.object({
   status: z.enum(['OPEN', 'CLOSED'], { error: 'status debe ser OPEN o CLOSED' }).optional(),
   registerId: z.uuid({ error: 'La caja no es válida' }).optional(),
@@ -57,3 +70,4 @@ export type UpdateCashRegisterInput = z.infer<typeof updateCashRegisterSchema>;
 export type OpenCashSessionInput = z.infer<typeof openCashSessionSchema>;
 export type CashMovementInput = z.infer<typeof cashMovementSchema>;
 export type ListCashSessionsQuery = z.infer<typeof listCashSessionsQuery>;
+export type CloseCashSessionInput = z.infer<typeof closeCashSessionSchema>;

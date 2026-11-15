@@ -165,7 +165,10 @@ export class OrderPaymentsService {
     return this.orders.get(tenant, branchId, orderId);
   }
 
-  /** Anula un pago mal registrado, con motivo. La devolución del dinero se hace en el POS. */
+  /**
+   * Anula un pago mal registrado, con motivo. La devolución del dinero se hace en el POS. Un pago
+   * en efectivo de un turno ya cerrado no se anula: la devolución va como salida de efectivo.
+   */
   async void(
     tenant: Tenant,
     branchId: string,
@@ -183,10 +186,22 @@ export class OrderPaymentsService {
     await this.prisma.$transaction(async (tx) => {
       const payment = await tx.orderPayment.findFirst({
         where: { id: paymentId, organizationId, orderId, order: { branchId } },
-        select: { id: true, amount: true, tipAmount: true, voidedAt: true },
+        select: { id: true, amount: true, tipAmount: true, voidedAt: true, cashSessionId: true, method: { select: { kind: true } } },
       });
       if (!payment) {
         throw new NotFoundException(PAYMENT_NOT_FOUND);
+      }
+      if (payment.cashSessionId) {
+        // Bloquea el turno: una anulación y un cierre simultáneos no se pisan.
+        const [session] = await tx.$queryRaw<{ status: string }[]>`
+          SELECT status FROM cash_sessions WHERE id = ${payment.cashSessionId}::uuid FOR UPDATE`;
+        // El efectivo de un turno ya cuadrado no se toca: la devolución sale del cajón actual.
+        if (session?.status === 'CLOSED' && payment.method.kind === 'CASH' && payment.voidedAt === null) {
+          throw conflict(
+            'CASH_SESSION_CLOSED',
+            'Este pago en efectivo pertenece a un turno ya cerrado: registra la devolución como movimiento de salida en un turno abierto',
+          );
+        }
       }
       // Condicional: si dos personas anulan a la vez, solo una descuenta el monto.
       const { count } = await tx.orderPayment.updateMany({

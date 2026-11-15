@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Ip, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Ip, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { CurrentTenant } from '../access-control/current-tenant.decorator.js';
 import { OrganizationGuard } from '../access-control/organization.guard.js';
@@ -9,9 +9,11 @@ import type { AuthUser } from '../auth/auth.types.js';
 import { CashSessionsService } from './cash-sessions.service.js';
 import {
   cashMovementSchema,
+  closeCashSessionSchema,
   listCashSessionsQuery,
   openCashSessionSchema,
   type CashMovementInput,
+  type CloseCashSessionInput,
   type ListCashSessionsQuery,
   type OpenCashSessionInput,
 } from './cash.schemas.js';
@@ -65,5 +67,23 @@ export class CashSessionsController {
     @Ip() ip: string,
   ) {
     return this.sessions.addMovement(tenant, branchId, sessionId, body, user.id, ip);
+  }
+
+  /**
+   * `{ countedCash, notes?, cashLeftInDrawer? }`: cierra el turno. Si el contado no coincide con
+   * lo esperado, el comentario es obligatorio. Responde con la diferencia y el resumen.
+   */
+  @Post(':sessionId/close')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission(PERMISSIONS.CASH_OPERATE)
+  close(
+    @CurrentTenant() tenant: Tenant,
+    @CurrentUser() user: AuthUser,
+    @Param('branchId') branchId: string,
+    @Param('sessionId') sessionId: string,
+    @Body({ schema: closeCashSessionSchema }) body: CloseCashSessionInput,
+    @Ip() ip: string,
+  ) {
+    return this.sessions.close(tenant, branchId, sessionId, body, user.id, ip);
   }
 }

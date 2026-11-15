@@ -33,11 +33,21 @@ export class CashRegistersService {
         },
       },
     });
+    // Lo que quedó en el cajón en el último cierre de cada caja, para sugerirlo como fondo.
+    const lastClosings = await this.prisma.cashSession.findMany({
+      where: { organizationId: tenant.organizationId, branchId, status: 'CLOSED' },
+      orderBy: { closedAt: 'desc' },
+      distinct: ['registerId'],
+      select: { registerId: true, cashLeftInDrawer: true },
+    });
+    const leftByRegister = new Map(lastClosings.map((closing) => [closing.registerId, closing.cashLeftInDrawer]));
     return registers.map((register) => ({
       id: register.id,
       name: register.name,
       isActive: register.isActive,
       openSession: register.sessions.at(0) ?? null,
+      /** Fondo sugerido al abrir: el efectivo que quedó en el cajón al cerrar el turno anterior. */
+      suggestedOpeningFloat: leftByRegister.get(register.id) ?? null,
       createdAt: register.createdAt,
       updatedAt: register.updatedAt,
     }));
@@ -64,7 +74,7 @@ export class CashRegistersService {
         );
         return created;
       });
-      return { id: register.id, name: register.name, isActive: register.isActive, openSession: null };
+      return { id: register.id, name: register.name, isActive: register.isActive, openSession: null, suggestedOpeningFloat: null };
     } catch (error) {
       throw isUniqueViolation(error) ? conflict('CASH_REGISTER_NAME_TAKEN', DUPLICATE) : error;
     }
