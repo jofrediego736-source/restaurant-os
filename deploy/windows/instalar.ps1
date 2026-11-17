@@ -21,6 +21,16 @@ $esAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $esAdmin) { Stop-Instalacion 'ejecútalo como administrador (doble clic en instalar.cmd).' }
 
+# Debe quedar en una carpeta fija y propia. Desde un ZIP, Windows lo ejecuta en una carpeta
+# temporal (que borra solo, con las claves del local adentro); en OneDrive, las claves y los
+# respaldos sin cifrar se subirían a la nube y la sincronización puede bloquear archivos.
+$ubicacion = $DeployDir.ToLowerInvariant()
+$temporal = [IO.Path]::GetTempPath().TrimEnd('\').ToLowerInvariant()
+if ($ubicacion.StartsWith($temporal) -or $ubicacion -match '\.zip' -or $ubicacion -match '\\onedrive') {
+    Stop-Instalacion ("se está ejecutando desde $DeployDir. Descomprime el ZIP en una carpeta fija fuera de OneDrive " +
+        '(clic derecho en el ZIP > Extraer todo > C:\SistemaLocal) y ejecuta instalar.cmd desde ahí.')
+}
+
 $build = [Environment]::OSVersion.Version.Build
 if ($build -lt 19041) { Stop-Instalacion 'se necesita Windows 10 versión 2004 o superior, o Windows 11.' }
 
