@@ -33,9 +33,7 @@ function bodyEmail(context: ExecutionContext): string | undefined {
           absoluteTtl: '7d',
           idleTtl: '12h',
           // El panel web reenvía las peticiones del navegador a la API (apps/web/src/app/api).
-          trustedOrigins: [config.get('WEB_ORIGIN', { infer: true })].filter(
-            (origin): origin is string => origin !== undefined,
-          ),
+          trustedOrigins: config.get('WEB_ORIGIN', { infer: true }),
           metadata: (request) => ({
             userAgent: String(request.headers['user-agent'] ?? '').slice(0, 255),
           }),

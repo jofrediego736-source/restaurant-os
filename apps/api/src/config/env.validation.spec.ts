@@ -16,7 +16,8 @@ describe('validateEnv', () => {
       DATABASE_URL: VALID_URL,
       PORT: 3000,
       MFA_ENCRYPTION_KEY: MFA_KEY,
-      WEB_ORIGIN: undefined,
+      WEB_ORIGIN: [],
+      REGISTRATION_MODE: 'open',
       TRUST_PROXY: 0,
     });
   });
@@ -58,11 +59,20 @@ describe('validateEnv', () => {
     expect(() => validateEnv(env({ MFA_ENCRYPTION_KEY: short }))).not.toThrow(short);
   });
 
-  it('WEB_ORIGIN es opcional y debe ser un origen sin ruta', () => {
-    expect(validateEnv(env({ WEB_ORIGIN: 'http://localhost:3000' })).WEB_ORIGIN).toBe('http://localhost:3000');
-    expect(validateEnv(env({ WEB_ORIGIN: '' })).WEB_ORIGIN).toBeUndefined();
+  it('WEB_ORIGIN es opcional, acepta varios orígenes separados por coma y rechaza rutas', () => {
+    expect(validateEnv(env({ WEB_ORIGIN: 'http://localhost:3000' })).WEB_ORIGIN).toEqual(['http://localhost:3000']);
+    expect(validateEnv(env({ WEB_ORIGIN: 'https://192.168.1.10, https://caja.local' })).WEB_ORIGIN).toEqual([
+      'https://192.168.1.10',
+      'https://caja.local',
+    ]);
+    expect(validateEnv(env({ WEB_ORIGIN: '' })).WEB_ORIGIN).toEqual([]);
     expect(() => validateEnv(env({ WEB_ORIGIN: 'http://localhost:3000/panel' }))).toThrow('WEB_ORIGIN');
-    expect(() => validateEnv(env({ WEB_ORIGIN: 'localhost:3000' }))).toThrow('WEB_ORIGIN');
+    expect(() => validateEnv(env({ WEB_ORIGIN: 'https://192.168.1.10,localhost:3000' }))).toThrow('WEB_ORIGIN');
+  });
+
+  it('REGISTRATION_MODE es "open" por defecto, acepta "single" y rechaza otros', () => {
+    expect(validateEnv(env({ REGISTRATION_MODE: 'single' })).REGISTRATION_MODE).toBe('single');
+    expect(() => validateEnv(env({ REGISTRATION_MODE: 'cerrado' }))).toThrow('REGISTRATION_MODE');
   });
 
   it('TRUST_PROXY es un entero entre 0 y 5, 0 por defecto', () => {

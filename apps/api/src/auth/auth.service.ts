@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PasswordHasher } from '@nestjs/authentication';
 import { effectivePermissions } from '../access-control/permissions.js';
 import {
@@ -7,11 +8,15 @@ import {
   DEFAULT_CASH_REGISTER_NAME,
 } from '../access-control/role-templates.js';
 import { AuditService } from '../audit/audit.service.js';
+import { forbidden } from '../common/errors.js';
+import type { EnvironmentVariables } from '../config/env.validation.js';
 import { DEFAULT_BRANCH_NAME } from '../branches/branches.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SignInInput, SignUpInput } from './auth.schemas.js';
 
 const INVALID_CREDENTIALS = 'Credenciales inválidas';
+const REGISTRATION_CLOSED = () =>
+  forbidden('REGISTRATION_CLOSED', 'Este sistema ya tiene su local registrado. Pide a su Dueño que te invite.');
 
 @Injectable()
 export class AuthService {
@@ -19,7 +24,19 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly hasher: PasswordHasher,
     private readonly audit: AuditService,
+    private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
+
+  /**
+   * Si se puede registrar un local nuevo. En una instalación de un solo local ("single"), solo
+   * mientras no exista ninguno: luego, nadie con acceso al Wi-Fi puede crear otro.
+   */
+  async registrationOpen(): Promise<boolean> {
+    if (this.config.get('REGISTRATION_MODE', { infer: true }) === 'open') {
+      return true;
+    }
+    return (await this.prisma.organization.count()) === 0;
+  }
 
   /**
    * Crea el local, sus roles y medios de pago iniciales, su sucursal Principal (con su primera
@@ -27,6 +44,10 @@ export class AuthService {
    * Todo ocurre en una transacción, incluida la auditoría: si algo falla, no queda nada a medias.
    */
   async signUp(input: SignUpInput, ipAddress?: string): Promise<{ userId: string }> {
+    const single = this.config.get('REGISTRATION_MODE', { infer: true }) === 'single';
+    if (single && !(await this.registrationOpen())) {
+      throw REGISTRATION_CLOSED();
+    }
     const [emailTaken, slugTaken] = await Promise.all([
       this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } }),
       this.prisma.organization.findUnique({ where: { slug: input.slug }, select: { id: true } }),
@@ -42,6 +63,13 @@ export class AuthService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        if (single) {
+          // Dos registros simultáneos en la primera instalación: solo uno puede crear el local.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('restaurant-os:registration'))`;
+          if ((await tx.organization.count()) > 0) {
+            throw REGISTRATION_CLOSED();
+          }
+        }
         const organization = await tx.organization.create({
           data: { name: input.organizationName, slug: input.slug },
         });

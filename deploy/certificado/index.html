@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conectar este dispositivo</title>
+<style>
+  :root { --brand: #c2410c; --soft: #fff7ed; --text: #0f172a; --muted: #475569; --line: #e2e8f0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: #f8fafc; line-height: 1.5; }
+  main { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  p { margin: .25rem 0 .75rem; color: var(--muted); }
+  section { background: #fff; border: 1px solid var(--line); border-radius: .75rem; padding: 1rem 1.25rem; margin-top: 1rem; }
+  ol { margin: .25rem 0 0; padding-left: 1.25rem; }
+  li { margin: .35rem 0; }
+  .download { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1.25rem; border-radius: .5rem; background: var(--brand); color: #fff; font-weight: 600; text-decoration: none; }
+  .step { display: inline-block; min-width: 1.6rem; height: 1.6rem; border-radius: 999px; background: var(--soft); color: var(--brand); font-weight: 700; text-align: center; margin-right: .4rem; }
+  details { border-top: 1px solid var(--line); padding: .75rem 0; }
+  details:first-of-type { border-top: 0; }
+  summary { cursor: pointer; font-weight: 600; min-height: 2rem; }
+  .note { background: var(--soft); border-radius: .5rem; padding: .6rem .8rem; color: #7c2d12; }
+  a.continue { color: var(--brand); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Conectar este dispositivo al sistema del local</h1>
+  <p>Se hace una sola vez en cada celular, tablet o computador. Toma un par de minutos.</p>
+
+  <section>
+    <h2><span class="step">1</span>Descarga el certificado del local</h2>
+    <p>Permite que este dispositivo se conecte de forma segura al computador del local.</p>
+    <a class="download" href="/certificado/certificado-del-local.crt" download>Descargar certificado</a>
+  </section>
+
+  <section>
+    <h2><span class="step">2</span>Instálalo</h2>
+    <details>
+      <summary>Android</summary>
+      <ol>
+        <li>Abre <strong>Ajustes</strong> y busca <strong>“certificado”</strong> (en algunos equipos está en Seguridad → Más ajustes → Encriptación y credenciales).</li>
+        <li>Elige <strong>Instalar un certificado</strong> → <strong>Certificado de CA</strong> (o “Certificado de autoridad”).</li>
+        <li>Si aparece una advertencia, toca <strong>Instalar de todos modos</strong>.</li>
+        <li>Selecciona el archivo <strong>certificado-del-local.crt</strong> de Descargas.</li>
+      </ol>
+      <p class="note">El nombre exacto de los menús cambia según la marca del teléfono.</p>
+    </details>
+    <details>
+      <summary>iPhone o iPad (usa Safari)</summary>
+      <ol>
+        <li>Toca <strong>Descargar certificado</strong> y luego <strong>Permitir</strong>.</li>
+        <li>Abre <strong>Ajustes</strong> → <strong>Perfil descargado</strong> (arriba) → <strong>Instalar</strong>, y confirma con tu código.</li>
+        <li>Luego <strong>Ajustes → General → Información → Ajustes de confianza de certificados</strong> y activa <strong>“Certificado del local - Autoridad”</strong>.</li>
+      </ol>
+      <p class="note">Sin el último paso, el iPhone no confía en el certificado.</p>
+    </details>
+    <details>
+      <summary>Windows</summary>
+      <ol>
+        <li>Abre el archivo descargado y elige <strong>Instalar certificado…</strong></li>
+        <li>Elige <strong>Equipo local</strong> (o Usuario actual) → <strong>Siguiente</strong>.</li>
+        <li>Marca <strong>Colocar todos los certificados en el siguiente almacén</strong> → <strong>Examinar</strong> → <strong>Entidades de certificación raíz de confianza</strong>.</li>
+        <li><strong>Siguiente</strong> → <strong>Finalizar</strong>, y acepta la advertencia de seguridad.</li>
+      </ol>
+      <p class="note">Cierra y vuelve a abrir el navegador después de instalarlo.</p>
+    </details>
+    <details>
+      <summary>Mac</summary>
+      <ol>
+        <li>Abre el archivo descargado: se abre <strong>Acceso a Llaveros</strong>; agrégalo al llavero <strong>Sistema</strong>.</li>
+        <li>Haz doble clic en <strong>“Certificado del local - Autoridad”</strong> → <strong>Confiar</strong> → “Al usar este certificado”: <strong>Confiar siempre</strong>.</li>
+      </ol>
+    </details>
+  </section>
+
+  <section>
+    <h2><span class="step">3</span>Abre el sistema e instala la app</h2>
+    <p><a class="continue" id="open" href="/">Abrir el sistema →</a></p>
+    <details>
+      <summary>Android (Chrome)</summary>
+      <ol>
+        <li>Con el sistema abierto, toca el menú <strong>⋮</strong> → <strong>Instalar app</strong> (o “Agregar a la pantalla principal”).</li>
+        <li>Queda un ícono en tu pantalla de inicio: ábrelo desde ahí.</li>
+      </ol>
+    </details>
+    <details>
+      <summary>iPhone o iPad (Safari)</summary>
+      <ol>
+        <li>Con el sistema abierto en Safari, toca <strong>Compartir</strong> (el cuadrado con la flecha) → <strong>Agregar a inicio</strong>.</li>
+        <li>Queda un ícono en tu pantalla de inicio: ábrelo desde ahí.</li>
+      </ol>
+    </details>
+    <details>
+      <summary>Computador (Chrome o Edge)</summary>
+      <ol>
+        <li>Con el sistema abierto, haz clic en el ícono de instalar de la barra de direcciones (o menú → <strong>Instalar</strong>).</li>
+      </ol>
+    </details>
+  </section>
+</main>
+<script>
+  // El enlace "Abrir el sistema" apunta a https en la misma dirección de este equipo.
+  document.getElementById("open").href = "https://" + location.hostname + "/";
+</script>
+</body>
+</html>

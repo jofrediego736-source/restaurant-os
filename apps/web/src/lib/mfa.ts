@@ -1,3 +1,5 @@
+import { APP_NAME } from "./brand";
+
 /** Clave de la app autenticadora en grupos de 4 ("JBSW Y3DP …"), más fácil de copiar a mano. */
 export function formatSecret(secret: string): string {
   return secret.replace(/=+$/, "").match(/.{1,4}/g)?.join(" ") ?? "";
@@ -17,7 +19,7 @@ export function codeBody(value: string): { code: string } | { recoveryCode: stri
 /** Contenido del archivo de códigos de recuperación para descargar. */
 export function recoveryCodesFile(codes: readonly string[], email: string, createdAt: Date): string {
   return [
-    "Restaurant OS: códigos de recuperación",
+    `${APP_NAME}: códigos de recuperación`,
     `Cuenta: ${email}`,
     `Generados: ${createdAt.toISOString().slice(0, 10)}`,
     "",

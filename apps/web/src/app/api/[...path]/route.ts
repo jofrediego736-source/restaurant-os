@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { downstreamHeaders, upstreamHeaders, upstreamUrl } from "@/lib/api/forwarding";
 
 /**
- * Reenvía /api/* a la API de Restaurant OS. El navegador solo habla con la web: la cookie de
+ * Reenvía /api/* a la API. El navegador solo habla con la web: la cookie de
  * sesión sigue siendo HttpOnly y no hace falta abrir la API a otros orígenes (CORS).
  * Se usa un Route Handler (y no `rewrites`) porque así se puede indicar la IP del navegador.
  */

@@ -9,6 +9,8 @@ import { TextField } from "@/components/ui/text-field";
 import { api, ApiError } from "@/lib/api/client";
 import type { Me, SignInResponse } from "@/lib/api/types";
 import { safeReturnPath } from "@/lib/return-path";
+import { useRegistrationOpen } from "@/lib/use-registration";
+import { APP_NAME } from "@/lib/brand";
 
 /**
  * Ingreso en dos pasos: email y contraseña; luego, si la cuenta tiene segundo factor, el código
@@ -16,6 +18,7 @@ import { safeReturnPath } from "@/lib/return-path";
  */
 export function SignInForm() {
   const router = useRouter();
+  const registrationOpen = useRegistrationOpen();
   const [step, setStep] = useState<"credentials" | "mfa">("credentials");
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,12 +107,14 @@ export function SignInForm() {
       <Button type="submit" loading={loading}>
         Ingresar
       </Button>
-      <p className="text-center text-sm text-slate-600">
-        ¿Tu local aún no usa Restaurant OS?{" "}
-        <Link href="/registro" className="font-medium text-brand hover:underline">
-          Regístralo
-        </Link>
-      </p>
+      {registrationOpen && (
+        <p className="text-center text-sm text-slate-600">
+          ¿Tu local aún no usa {APP_NAME}?{" "}
+          <Link href="/registro" className="font-medium text-brand hover:underline">
+            Regístralo
+          </Link>
+        </p>
+      )}
     </form>
   );
 }

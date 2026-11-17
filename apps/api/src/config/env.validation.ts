@@ -2,6 +2,10 @@ const NODE_ENVS = ['development', 'test', 'production'] as const;
 
 export type NodeEnv = (typeof NODE_ENVS)[number];
 
+const REGISTRATION_MODES = ['open', 'single'] as const;
+
+export type RegistrationMode = (typeof REGISTRATION_MODES)[number];
+
 export type EnvironmentVariables = {
   NODE_ENV: NodeEnv;
   DATABASE_URL: string;
@@ -9,10 +13,16 @@ export type EnvironmentVariables = {
   /** Llave con que se cifran los secretos TOTP en la base de datos (AES-256-GCM). */
   MFA_ENCRYPTION_KEY: string;
   /**
-   * Origen del panel web (p. ej. http://localhost:3000). Sus peticiones llegan reenviadas por la
-   * web y la protección CSRF de la API debe aceptarlas. Opcional: sin ella, solo el propio origen.
+   * Orígenes del panel web, separados por coma (p. ej. http://localhost:3000, o en un local
+   * "https://192.168.1.10,https://caja.local"). Sus peticiones llegan reenviadas por la web y la
+   * protección CSRF de la API debe aceptarlas. Opcional: sin ella, solo el propio origen.
    */
-  WEB_ORIGIN: string | undefined;
+  WEB_ORIGIN: string[];
+  /**
+   * "open" (por defecto): cualquiera registra un local. "single": instalación en el PC de un
+   * local; el registro se cierra en cuanto existe uno.
+   */
+  REGISTRATION_MODE: RegistrationMode;
   /**
    * Cuántos intermediarios de confianza (la web, un balanceador) hay delante de la API. Con 1, la
    * API toma la IP del navegador de la cabecera X-Forwarded-For. 0 (por defecto) = no confiar en
@@ -60,10 +70,20 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
   }
 
   const webOrigin = config.WEB_ORIGIN;
-  if (webOrigin !== undefined && webOrigin !== '') {
-    if (typeof webOrigin !== 'string' || !isOrigin(webOrigin)) {
-      errors.push('WEB_ORIGIN debe ser un origen como http://localhost:3000 (protocolo, dominio y puerto, sin ruta)');
-    }
+  const webOrigins =
+    typeof webOrigin === 'string'
+      ? webOrigin
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter((origin) => origin !== '')
+      : [];
+  if ((webOrigin !== undefined && typeof webOrigin !== 'string') || webOrigins.some((origin) => !isOrigin(origin))) {
+    errors.push('WEB_ORIGIN debe ser uno o más orígenes separados por coma, como http://localhost:3000 (sin ruta)');
+  }
+
+  const registrationMode = config.REGISTRATION_MODE ?? 'open';
+  if (typeof registrationMode !== 'string' || !(REGISTRATION_MODES as readonly string[]).includes(registrationMode)) {
+    errors.push(`REGISTRATION_MODE debe ser uno de: ${REGISTRATION_MODES.join(', ')}`);
   }
 
   const trustProxy = Number(config.TRUST_PROXY ?? 0);
@@ -80,7 +100,8 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
     DATABASE_URL: databaseUrl as string,
     PORT: port,
     MFA_ENCRYPTION_KEY: mfaKey as string,
-    WEB_ORIGIN: typeof webOrigin === 'string' && webOrigin !== '' ? webOrigin : undefined,
+    WEB_ORIGIN: webOrigins,
+    REGISTRATION_MODE: registrationMode as RegistrationMode,
     TRUST_PROXY: trustProxy,
   };
 }

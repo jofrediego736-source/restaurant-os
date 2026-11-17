@@ -1,0 +1,15 @@
+# Lo que nunca entra a una imagen: dependencias y builds locales (se reinstalan dentro),
+# secretos, el historial de git y archivos del sistema.
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.tsbuildinfo
+.git
+.github
+**/.env
+**/.env.*
+!**/.env.example
+deploy
+**/.DS_Store
+**/*.log

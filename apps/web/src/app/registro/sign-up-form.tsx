@@ -9,9 +9,25 @@ import { TextField } from "@/components/ui/text-field";
 import { api, ApiError } from "@/lib/api/client";
 import { slugify } from "@/lib/format";
 import type { Me } from "@/lib/api/types";
+import { useRegistrationOpen } from "@/lib/use-registration";
 
 /** Registro: crea el local (con sus roles, su sucursal y su caja iniciales) y la cuenta del Dueño. */
 export function SignUpForm() {
+  const registrationOpen = useRegistrationOpen();
+  if (registrationOpen === false) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Alert tone="info">Este sistema ya tiene su local registrado. Para entrar, pide al Dueño que te invite.</Alert>
+        <Link href="/ingresar" className="text-center text-sm font-medium text-brand hover:underline">
+          Ir a ingresar
+        </Link>
+      </div>
+    );
+  }
+  return <SignUpFields />;
+}
+
+function SignUpFields() {
   const router = useRouter();
   const [organizationName, setOrganizationName] = useState("");
   const [slug, setSlug] = useState("");

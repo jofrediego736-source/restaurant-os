@@ -1,0 +1,42 @@
+# HTTPS dentro del Wi-Fi del local. Caddy crea una autoridad de certificados propia del local
+# (válida por años y renovada sola); cada dispositivo la instala una vez desde /certificado.
+{
+	# No intenta instalar la autoridad dentro del contenedor (se instala en los dispositivos).
+	skip_install_trust
+	# Las redirecciones de http a https las define el bloque http:// de abajo.
+	auto_https disable_redirects
+	# Los dispositivos entran con la IP (https://192.168.1.10): con una IP no envían el nombre del
+	# servidor (SNI) y, dentro de Docker, Caddy no ve con qué IP llegaron. Sin esto no sabría qué
+	# certificado entregar y la conexión segura fallaría. Debe ser una de SITE_ADDRESSES.
+	default_sni {$LOCAL_IP}
+	pki {
+		ca local {
+			name "Certificado del local"
+			root_cn "Certificado del local - Autoridad"
+		}
+	}
+}
+
+# El sistema, en las direcciones del PC (las escribe setup.sh, p. ej. https://192.168.1.10).
+{$SITE_ADDRESSES} {
+	tls internal
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+# Por http solo se ofrece el certificado (todavía no es de confianza) y se redirige el resto.
+http:// {
+	handle /certificado/certificado-del-local.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+	handle /certificado* {
+		root * /srv
+		file_server
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}

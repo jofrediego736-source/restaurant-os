@@ -8,6 +8,7 @@ import type { MyOrganization } from "@/lib/api/types";
 import { canAny } from "@/lib/permissions";
 import { useSession } from "./session-provider";
 import { SignOutButton } from "./sign-out-button";
+import { APP_NAME } from "@/lib/brand";
 
 type NavItem = {
   label: string;
@@ -51,7 +52,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
     );
   }
   if (organization.status === "SUSPENDED") {
-    return <Blocked message="Este local está suspendido. Contacta a Restaurant OS para más información." showSwitch />;
+    return <Blocked message={`Este local está suspendido. Contacta a ${APP_NAME} para más información.`} showSwitch />;
   }
   if (organization.membershipStatus === "SUSPENDED") {
     return <Blocked message="Tu acceso a este local está suspendido. Habla con quien lo administra." showSwitch />;
@@ -64,7 +65,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
     <div className="flex flex-1 flex-col md:flex-row">
       <aside className="border-b border-slate-200 bg-white md:w-60 md:border-r md:border-b-0">
         <div className="px-5 py-4">
-          <p className="text-sm font-bold text-brand">Restaurant OS</p>
+          <p className="text-sm font-bold text-brand">{APP_NAME}</p>
           <p className="mt-1 truncate font-semibold text-slate-900">{organization.name}</p>
           <p className="text-xs text-slate-500">{organization.role.name}</p>
         </div>

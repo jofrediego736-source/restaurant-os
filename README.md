@@ -210,12 +210,30 @@ Next.js 16 (App Router, Cache Components) con Tailwind 4. Con la API y la web co
   (la API rechaza otorgarlos con `PERMISSION_ESCALATION`).
 - Pruebas: `pnpm --filter web test` (Vitest, lógica sin navegador).
 
+## Instalación en el PC del local
+
+El sistema se instala en un computador del local con Docker (`deploy/`): base de datos, API,
+web y Caddy, que da HTTPS dentro del Wi-Fi con una autoridad de certificados propia del local.
+Los dispositivos instalan ese certificado una vez (página `http://<IP del PC>/certificado`) y
+luego la **app instalable** (PWA: manifiesto e íconos generados por Next.js). Ver
+[deploy/README.md](deploy/README.md).
+
+- `Dockerfile` (raíz): imágenes `api` (aplica `prisma migrate deploy` al arrancar) y `web`.
+  Al arrancar no usan pnpm ni internet.
+- `WEB_ORIGIN` acepta varios orígenes separados por coma (la IP del PC y `localhost`).
+- `REGISTRATION_MODE=single`: el registro público se cierra cuando existe un local
+  (`403 REGISTRATION_CLOSED`); `GET /auth/registration` informa `{ open }` y la web oculta el
+  registro. En desarrollo sigue en `open`.
+- El nombre del producto está en `apps/web/src/lib/brand.ts`: cambiarlo ahí actualiza la app
+  instalable, los títulos y los textos.
+
 ## Endpoints
 
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/health` | Público. `200` si la API y la base de datos responden; `503` si no |
-| POST | `/auth/sign-up` | Público. Registra un local (con sus roles iniciales) y su Dueño, e inicia sesión |
+| GET | `/auth/registration` | Público. `{ open }`: si se puede registrar un local (con `REGISTRATION_MODE=single`, solo mientras no exista ninguno) |
+| POST | `/auth/sign-up` | Público. Registra un local (con sus roles iniciales) y su Dueño, e inicia sesión. Con `REGISTRATION_MODE=single` y un local ya registrado: `403 REGISTRATION_CLOSED` |
 | POST | `/auth/sign-in` | Público. Inicia sesión con email y contraseña. Con segundo factor activo responde solo `{ "mfaRequired": true }` |
 | POST | `/auth/sign-out` | Cierra la sesión actual |
 | POST | `/auth/sign-out-everywhere` | Cierra todas las sesiones del usuario |

@@ -16,6 +16,7 @@ import { formatDateTime } from "@/lib/date";
 import { useAction } from "@/lib/use-action";
 import { useApiData } from "@/lib/use-api-data";
 import { BranchAccessField, branchAccessBody, isBranchAccessValid, type BranchAccess } from "./branch-access-field";
+import { APP_NAME } from "@/lib/brand";
 
 /**
  * Personal del local (members.manage). La API hace cumplir las reglas: nadie cambia su propio
@@ -273,7 +274,7 @@ function InviteForm({ orgPath, roles, branches, onClose }: { orgPath: string; ro
           <Alert tone="success">Invitación creada para {email.trim()}.</Alert>
           <p className="text-sm text-slate-700">
             Envíale este enlace por WhatsApp, correo u otro medio. <strong>Cópialo ahora:</strong> por seguridad no se vuelve a mostrar.
-            Restaurant OS todavía no envía correos.
+            {APP_NAME} todavía no envía correos.
           </p>
           <TextField label="Enlace de invitación" value={link} readOnly onFocus={(event) => event.target.select()} />
           <div className="flex flex-wrap gap-2">

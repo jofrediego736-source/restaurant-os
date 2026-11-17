@@ -16,6 +16,13 @@ export class AuthController {
     private readonly audit: AuditService,
   ) {}
 
+  /** Si se puede registrar un local nuevo (en la instalación de un solo local, solo la primera vez). */
+  @Public()
+  @Get('registration')
+  async registration() {
+    return { open: await this.auth.registrationOpen() };
+  }
+
   /** Registra un local nuevo con su Dueño e inicia sesión. */
   @Public()
   @Post('sign-up')

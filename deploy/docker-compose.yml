@@ -1,0 +1,70 @@
+# Instalación en el PC del local: base de datos, API, web y Caddy (HTTPS dentro del Wi-Fi).
+# Antes de la primera vez: ./setup.sh (genera .env con las claves de este local).
+#   docker compose up -d --build     (desde esta carpeta)
+name: restaurant-os-local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: restaurant_os
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD: ejecuta ./setup.sh}"
+      POSTGRES_DB: restaurant_os
+    # Sin "ports": la base de datos no es accesible desde el Wi-Fi, solo desde la API.
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U restaurant_os -d restaurant_os"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: { context: .., target: api }
+    image: restaurant-os-api:local
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://restaurant_os:${POSTGRES_PASSWORD}@postgres:5432/restaurant_os?schema=public
+      MFA_ENCRYPTION_KEY: "${MFA_ENCRYPTION_KEY:?Falta MFA_ENCRYPTION_KEY: ejecuta ./setup.sh}"
+      # Direcciones con que los dispositivos abren el sistema (protección CSRF de la API).
+      WEB_ORIGIN: "${WEB_ORIGINS:?Falta WEB_ORIGINS: ejecuta ./setup.sh}"
+      # Navegador → Caddy → web → API: la IP real es la que informa Caddy.
+      TRUST_PROXY: "2"
+      # Un solo local por instalación: el registro se cierra después del primero.
+      REGISTRATION_MODE: single
+
+  web:
+    build: { context: .., target: web }
+    image: restaurant-os-web:local
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      API_URL: http://api:3001
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [web]
+    # Lo único abierto al Wi-Fi: 80 (página del certificado y redirección) y 443 (el sistema).
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESSES: "${SITE_ADDRESSES:?Falta SITE_ADDRESSES: ejecuta ./setup.sh}"
+      LOCAL_IP: "${LOCAL_IP:?Falta LOCAL_IP: ejecuta ./setup.sh}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certificado:/srv/certificado:ro
+      # Aquí vive la autoridad de certificados del local: si se borra, hay que reinstalar el
+      # certificado en todos los dispositivos.
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

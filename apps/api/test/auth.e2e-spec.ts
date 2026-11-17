@@ -97,6 +97,10 @@ describe('Autenticación (e2e)', () => {
   });
 
   describe('Registro', () => {
+    it('en el modo normal el registro siempre está abierto', async () => {
+      expect((await http().get('/auth/registration').expect(200)).body).toEqual({ open: true });
+    });
+
     it('crea el local, sus roles iniciales y el Dueño, e inicia sesión', async () => {
       const res = await signUp().expect(201);
 
