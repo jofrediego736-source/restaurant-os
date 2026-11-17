@@ -136,6 +136,11 @@ describe('Locales: aislamiento, permisos y auditoría (e2e)', () => {
       ]);
     });
 
+    it('el estado de los respaldos es para quien administra el local (sin configurar en desarrollo)', async () => {
+      expect((await http().get(`/orgs/${orgA}/backup-status`).set('Cookie', ownerA).expect(200)).body).toEqual({ enabled: false });
+      await http().get(`/orgs/${orgA}/backup-status`).set('Cookie', cashierA).expect(403);
+    });
+
     it('un cajero no puede ver la auditoría (403 PERMISSION_DENIED)', async () => {
       const res = await http().get(`/orgs/${orgA}/audit-logs`).set('Cookie', cashierA).expect(403);
       expect(res.body.code).toBe('PERMISSION_DENIED');

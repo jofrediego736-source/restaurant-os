@@ -18,6 +18,7 @@ describe('validateEnv', () => {
       MFA_ENCRYPTION_KEY: MFA_KEY,
       WEB_ORIGIN: [],
       REGISTRATION_MODE: 'open',
+      BACKUP_STATUS_FILE: undefined,
       TRUST_PROXY: 0,
     });
   });

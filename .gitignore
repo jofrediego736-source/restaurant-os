@@ -30,3 +30,7 @@ pnpm-debug.log*
 
 # Código generado por Prisma (se regenera con `pnpm --filter api prisma:generate`)
 apps/api/src/generated/
+
+# Instalación en el PC del local: respaldos (con datos del local) y configuración de Google Drive
+deploy/respaldos/
+deploy/windows/respaldo-drive.json

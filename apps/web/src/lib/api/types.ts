@@ -345,3 +345,16 @@ export type OrganizationSettings = {
   timezone: string;
   currency: string;
 };
+
+/** GET /orgs/:id/backup-status: respaldos del PC del local (deshabilitado en desarrollo). */
+export type BackupStatus =
+  | { enabled: false }
+  | {
+      enabled: true;
+      lastBackupAt: string | null;
+      driveEnabled: boolean;
+      lastDriveCopyAt: string | null;
+      lastError: string | null;
+      lastErrorAt: string | null;
+      stale: boolean;
+    };

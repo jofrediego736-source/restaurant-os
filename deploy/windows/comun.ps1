@@ -4,6 +4,10 @@
 $DeployDir = Split-Path -Parent $PSScriptRoot
 $EnvFile = Join-Path $DeployDir '.env'
 $DockerDesktopExe = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+$RespaldosDir = Join-Path $DeployDir 'respaldos'
+$DriveConfigFile = Join-Path $PSScriptRoot 'respaldo-drive.json'
+# Copias que se conservan (en el PC y en Google Drive).
+$RespaldosAConservar = 30
 
 function Write-Paso([string]$texto) {
     Write-Host ''
@@ -122,3 +126,69 @@ function Write-ArchivoDirecciones([string]$ip) {
     )
     [IO.File]::WriteAllLines((Join-Path $escritorio 'Direcciones del sistema.txt'), $lineas, (New-Object Text.UTF8Encoding($true)))
 }
+
+# Ejecuta "docker compose <argumentos>" en la carpeta deploy. La salida se muestra en pantalla
+# (o se descarta con -SinSalida); el resultado queda en $LASTEXITCODE.
+function Invoke-Compose([string[]]$argumentos, [switch]$SinSalida) {
+    Push-Location $DeployDir
+    try {
+        if ($SinSalida) {
+            Invoke-Externo { & docker compose @argumentos *> $null }
+        } else {
+            Invoke-Externo { & docker compose @argumentos 2>&1 | ForEach-Object { "$_" } | Out-Host }
+        }
+    } finally {
+        Pop-Location
+    }
+}
+
+# Igual que Invoke-Compose, pero entrega la contraseña por la entrada estándar (nunca como
+# argumento: quedaría visible en la lista de procesos) y en UTF-8 (PowerShell 5.1 usa ASCII).
+function Invoke-ComposeConClave([string[]]$argumentos, [string]$clave) {
+    $OutputEncoding = New-Object Text.UTF8Encoding($false)
+    Push-Location $DeployDir
+    try {
+        Invoke-Externo { $clave | & docker compose @argumentos 2>&1 | ForEach-Object { "$_" } | Out-Host }
+    } finally {
+        Pop-Location
+    }
+}
+
+function Get-EnvValue([string]$nombre) {
+    $linea = @(Get-Content -Path $EnvFile -Encoding UTF8) | Where-Object { $_ -like "$nombre=*" } | Select-Object -First 1
+    if (-not $linea) { return $null }
+    return $linea.Substring($nombre.Length + 1)
+}
+
+function Set-EnvValue([string]$nombre, [string]$valor) {
+    $lineas = @(Get-Content -Path $EnvFile -Encoding UTF8)
+    $nuevas = @($lineas | Where-Object { $_ -notlike "$nombre=*" }) + @("$nombre=$valor")
+    Write-Utf8Lf $EnvFile $nuevas
+}
+
+# Configuración de la copia en Google Drive (o $null si no está activada).
+function Get-DriveConfig {
+    if (-not (Test-Path $DriveConfigFile)) { return $null }
+    return Get-Content -Path $DriveConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
+}
+
+# La contraseña de respaldos se guarda protegida por Windows (DPAPI): solo esta cuenta de usuario,
+# en este PC, puede recuperarla. Así la copia diaria se cifra sin pedirla cada vez.
+function Get-ClaveDrive($config) {
+    return ConvertTo-TextoPlano (ConvertTo-SecureString -String $config.clave)
+}
+
+function ConvertTo-TextoPlano([Security.SecureString]$segura) {
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($segura)
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+}
+
+# Borra las copias más antiguas de una carpeta, dejando las últimas $RespaldosAConservar.
+function Remove-RespaldosAntiguos([string]$carpeta, [string]$filtro) {
+    Get-ChildItem -Path $carpeta -Filter $filtro -File -ErrorAction SilentlyContinue |
+        Sort-Object -Property LastWriteTime -Descending |
+        Select-Object -Skip $RespaldosAConservar |
+        Remove-Item -Force
+}
+

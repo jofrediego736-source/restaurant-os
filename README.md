@@ -248,6 +248,7 @@ luego la **app instalable** (PWA: manifiesto e íconos generados por Next.js). V
 | PATCH | `/orgs/:organizationId` | Cambia nombre, zona horaria o moneda (`organization.manage`) |
 | GET | `/orgs/:organizationId/audit-logs` | Registro de actividad del local, paginado (`audit.view`). Filtros: `area` (`catalog`, `orders`, `payments`, `cash`, `team`, `branches`, `organization`), `actorUserId`, `date` (AAAA-MM-DD en la zona horaria del local, incluidos los días con cambio de hora) |
 | GET | `/orgs/:organizationId/reports/sales` | Reporte de ventas (`reports.view`): `from` y `to` (AAAA-MM-DD, máximo 92 días) y `branchId` opcional (sin ella, las sucursales de la persona). Resumen, por día, por hora, por medio de pago, productos, sucursales y caja |
+| GET | `/orgs/:organizationId/backup-status` | Estado de las copias de seguridad del PC del local (`organization.manage`): última copia, Google Drive, error, y `stale` si pasaron más de 2 días. `{ enabled: false }` sin `BACKUP_STATUS_FILE` (desarrollo) |
 | GET | `/orgs/:organizationId/branches` | Sucursales a las que el usuario tiene acceso |
 | POST | `/orgs/:organizationId/branches` | Crea una sucursal (`branches.manage`) |
 | GET | `/orgs/:organizationId/branches/:branchId` | Detalle de una sucursal |

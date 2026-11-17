@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { BranchesModule } from './branches/branches.module.js';
 import { CashModule } from './cash/cash.module.js';
 import { ReportsModule } from './reports/reports.module.js';
+import { BackupModule } from './backup/backup.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
@@ -40,6 +41,7 @@ import { RolesModule } from './roles/roles.module.js';
     PaymentsModule,
     CashModule,
     ReportsModule,
+    BackupModule,
     RolesModule,
     MembersModule,
     InvitationsModule,

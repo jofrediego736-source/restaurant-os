@@ -14,6 +14,8 @@ services:
     # Sin "ports": la base de datos no es accesible desde el Wi-Fi, solo desde la API.
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # Respaldos (los crea deploy/windows/respaldar.ps1 con pg_dump).
+      - ./respaldos:/respaldos
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U restaurant_os -d restaurant_os"]
       interval: 5s
@@ -35,6 +37,10 @@ services:
       TRUST_PROXY: "2"
       # Un solo local por instalación: el registro se cierra después del primero.
       REGISTRATION_MODE: single
+      # Estado de los respaldos, para el aviso del panel.
+      BACKUP_STATUS_FILE: /respaldos/estado.json
+    volumes:
+      - ./respaldos:/respaldos
 
   web:
     build: { context: .., target: web }

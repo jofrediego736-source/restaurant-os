@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { api, ApiError } from "@/lib/api/client";
 import type { Branch } from "@/lib/api/types";
+import { BackupStatusNotice } from "./backup-status-notice";
 import { useCurrentOrganization } from "./panel-shell";
 import { useSession } from "./session-provider";
 
@@ -45,6 +46,8 @@ export function PanelHome() {
           Estás en <strong>{organization.name}</strong> como <strong>{organization.role.name}</strong>.
         </p>
       </div>
+
+      <BackupStatusNotice organization={organization} />
 
       <section aria-labelledby="branches-title" className="flex flex-col gap-3">
         <h2 id="branches-title" className="text-lg font-semibold text-slate-900">

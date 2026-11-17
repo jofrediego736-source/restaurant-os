@@ -24,6 +24,11 @@ export type EnvironmentVariables = {
    */
   REGISTRATION_MODE: RegistrationMode;
   /**
+   * Archivo de estado que escribe el script de respaldos del PC del local (deploy/windows). Sin él
+   * (desarrollo), la API informa que los respaldos no están configurados.
+   */
+  BACKUP_STATUS_FILE: string | undefined;
+  /**
    * Cuántos intermediarios de confianza (la web, un balanceador) hay delante de la API. Con 1, la
    * API toma la IP del navegador de la cabecera X-Forwarded-For. 0 (por defecto) = no confiar en
    * esa cabecera: así nadie puede falsear su IP llamando a la API directamente.
@@ -102,6 +107,8 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
     MFA_ENCRYPTION_KEY: mfaKey as string,
     WEB_ORIGIN: webOrigins,
     REGISTRATION_MODE: registrationMode as RegistrationMode,
+    BACKUP_STATUS_FILE:
+      typeof config.BACKUP_STATUS_FILE === 'string' && config.BACKUP_STATUS_FILE.trim() !== '' ? config.BACKUP_STATUS_FILE.trim() : undefined,
     TRUST_PROXY: trustProxy,
   };
 }

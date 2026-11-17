@@ -132,7 +132,33 @@ $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoin
 Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $disparador -Principal $usuario -Settings $ajustes -Force | Out-Null
 Write-Host "    Al iniciar sesión como '$env:USERNAME', el sistema se levanta solo (y actualiza la IP si cambió)."
 
-# ─── 8. Accesos en el escritorio ─────────────────────────────────────────────
+# ─── 8. Copias de seguridad ──────────────────────────────────────────────────
+Write-Paso 'Configurando las copias de seguridad (todos los días a las 16:00)'
+New-Item -ItemType Directory -Force -Path $RespaldosDir | Out-Null
+$accionRespaldo = New-ScheduledTaskAction -Execute 'powershell.exe' `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSScriptRoot\respaldar.ps1`""
+$disparadorRespaldo = New-ScheduledTaskTrigger -Daily -At '16:00'
+# StartWhenAvailable: si a las 16:00 el PC estaba apagado, la copia se hace al encenderlo.
+$ajustesRespaldo = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+Register-ScheduledTask -TaskName 'Sistema del local - respaldo' -Action $accionRespaldo -Trigger $disparadorRespaldo `
+    -Principal $usuario -Settings $ajustesRespaldo -Force | Out-Null
+Write-Host "    Copia diaria en $RespaldosDir (se conservan las últimas $RespaldosAConservar)."
+Write-Host ''
+if (Get-DriveConfig) {
+    Write-Host '    La copia en Google Drive ya está activada.'
+    & "$PSScriptRoot\respaldar.ps1" -Motivo 'instalacion'
+} else {
+    $respuesta = Read-Host '    ¿Quieres guardar además una copia cifrada en Google Drive? Es opcional y se puede activar después (s/n)'
+    if ($respuesta -match '^[sS]') {
+        & "$PSScriptRoot\configurar-drive.ps1"
+    } else {
+        Write-Host '    Para activarla más adelante: doble clic en deploy\windows\configurar-drive.cmd'
+        & "$PSScriptRoot\respaldar.ps1" -Motivo 'instalacion'
+    }
+}
+
+# ─── 9. Accesos en el escritorio ─────────────────────────────────────────────
 Write-Paso 'Creando los accesos en el escritorio'
 $escritorio = [Environment]::GetFolderPath('Desktop')
 [IO.File]::WriteAllLines((Join-Path $escritorio 'Abrir el sistema.url'), @('[InternetShortcut]', 'URL=https://localhost/'))
@@ -157,3 +183,6 @@ Write-Host '  Y revisa que el router no tenga activado el "aislamiento de client
 Write-Host ''
 Write-Host 'Importante: después de un reinicio o un corte de luz, inicia sesión en Windows y el sistema'
 Write-Host 'se levanta solo en uno o dos minutos.'
+Write-Host ''
+Write-Host 'Copias de seguridad: todos los días a las 16:00. Para restaurar: deploy\windows\restaurar.cmd.'
+Write-Host 'Para hacer una copia en cualquier momento: deploy\windows\respaldar-ahora.cmd.'
