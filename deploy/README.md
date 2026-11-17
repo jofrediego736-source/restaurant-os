@@ -10,8 +10,8 @@ celulares, otros computadores) lo abren por el Wi-Fi, sin internet.
 | `web` | Panel web | No |
 | `caddy` | HTTPS del local y página `/certificado` | Sí (puertos 80 y 443) |
 
-> **Etapa 1**: probado en un Mac. El instalador para Windows, el arranque automático, las
-> copias de seguridad y las actualizaciones son las etapas 2 a 4.
+> El instalador para Windows está en `windows/` (ver abajo). Las copias de seguridad y las
+> actualizaciones son las etapas 3 y 4.
 
 ## Requisitos
 
@@ -19,7 +19,43 @@ celulares, otros computadores) lo abren por el Wi-Fi, sin internet.
   ingresos anuales).
 - Internet **solo para instalar** (descarga de imágenes y dependencias). Después funciona sin él.
 
-## Primera instalación (desde esta carpeta, `deploy/`)
+## Instalación en Windows (PC del local)
+
+Requisitos: Windows 10 (versión 2004 o superior) u 11, 8 GB de RAM o más, internet durante la
+instalación, y una cuenta de Windows **con permisos de administrador** que sea la que se use a
+diario en ese PC.
+
+1. **Docker Desktop**: instalarlo desde docker.com (activa WSL 2), reiniciar el PC y abrirlo una
+   vez para aceptar sus condiciones (no hace falta crear una cuenta de Docker). Si pide activar
+   la virtualización, se activa en la BIOS del PC.
+2. **El sistema**: en GitHub, *Code → Download ZIP*; descomprimirlo, por ejemplo en
+   `C:\SistemaLocal`.
+3. **Instalar**: en `deploy\windows`, doble clic en **`instalar.cmd`**. Si Windows muestra
+   "Windows protegió su PC", elegir *Más información → Ejecutar de todas formas*; luego aceptar
+   el permiso de administrador.
+
+El instalador (`instalar.ps1`):
+
+- revisa los requisitos y espera a Docker Desktop;
+- genera `deploy\.env` con las claves del local (legible solo por ese usuario y los
+  administradores) y detecta la IP del PC;
+- marca el Wi-Fi como red privada (pregunta antes) y abre los puertos 80 y 443 **solo para
+  redes privadas**;
+- evita que el PC se suspenda o hiberne enchufado;
+- construye y levanta el sistema, e instala el certificado del local en ese PC (Chrome y Edge
+  abren `https://localhost` sin advertencias);
+- crea la tarea **"Sistema del local - inicio"**: al iniciar sesión en Windows abre Docker
+  Desktop, actualiza la dirección si cambió la IP y levanta el sistema (registro en
+  `deploy\windows\inicio.log`);
+- deja en el escritorio **"Abrir el sistema"** y **"Direcciones del sistema.txt"**.
+
+**Sin inicio de sesión automático**: después de un reinicio o un corte de luz, alguien debe
+iniciar sesión en Windows; el sistema vuelve solo en uno o dos minutos.
+
+**Recomendado**: reservar en el router la IP del PC (el instalador muestra la IP y la MAC) y
+revisar que el Wi-Fi no tenga activado el aislamiento de clientes (*AP isolation*).
+
+## Primera instalación en Mac o Linux (desde esta carpeta, `deploy/`)
 
 ```sh
 ./setup.sh

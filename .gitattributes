@@ -1,0 +1,6 @@
+# Saltos de línea: LF en todo el repositorio (las migraciones de Prisma se verifican por su
+# contenido; un cambio a CRLF en Windows las haría parecer modificadas).
+* text=auto eol=lf
+# Scripts de Windows: CRLF (los .cmd con LF pueden fallar en cmd.exe).
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
